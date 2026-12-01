@@ -1,5 +1,5 @@
 // 3 人の住人と、それぞれの仕事。
-//  A ガラス玉の探検家: 灯台のクレーターの手前の岩石群をめぐり、岩を観察し、ときどきサンプルを採る
+//  A ガラス玉の探検家: 灯台のそばの岩石群をめぐり、岩を観察し、ときどきサンプルを採る
 //  B おまんじゅう整備士: 停まっているローバーのボンネットを点検し、郵便局のアンテナを見上げて点検し、家の計器を確かめる
 //  C ランタン持ちの見張り番: 基地の手前から小道をたどって灯台まで巡回し、灯台の下でランタンを高く掲げる
 import { seeded } from '../../lib/motion.ts';
@@ -17,10 +17,11 @@ export function createResidents(layer: SVGGElement, defs: SVGDefsElement, h: Res
   const gA = document.createElementNS('http://www.w3.org/2000/svg', 'g'), gB = gA.cloneNode() as SVGGElement, gC = gA.cloneNode() as SVGGElement;
   layer.append(gA, gB, gC);
 
-  const rocks = [566, 612, 662, 722, 770];
+  // 発射場（右）の整備塔と重ならないよう、灯台のそばの岩石群だけをめぐる
+  const rocks = [548, 576, 612, 640];
   let lastRock = 612;
   const explorer = new Routine(designA.create(gA, { defs, uid: 'base-a' }), {
-    x: 612, dir: 1, stopTime: 0.7, startTime: 0.8,
+    x: 600, dir: 1, stopTime: 0.7, startTime: 0.8,
     ground: (x) => along(EXPLORE, x),
     next: () => {
       let x = lastRock;

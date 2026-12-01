@@ -115,7 +115,7 @@ export function createSky(layer: SVGGElement, defs: SVGDefsElement, o: SkyOption
       // 地球はゆっくり自転する（約 4 分で大陸がひと回り）、雲は少しだけ速く
       land.setAttribute('transform', `translate(${f(-((t * span) / 240) % span)} 0)`);
       clouds.setAttribute('transform', `translate(${f(-((t * span) / 170) % span)} 0)`);
-      if (t > next) { launch(); next = t + rnd(7, 16); }
+      if (t > next) { launch(); next = t + rnd(12, 28); }
       const u = (t - st0) / 1.0;
       if (u >= 0 && u <= 1) {
         const e = 1 - (1 - u) * (1 - u);

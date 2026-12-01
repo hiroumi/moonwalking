@@ -7,6 +7,10 @@ import { C } from '../theme/palette.ts';
 import { glowFill, setPoolLayer } from '../theme/light.ts';
 import { createSky } from '../stage/sky.ts';
 import { createLandscape } from '../stage/landscape.ts';
+import { createAndromeda } from '../stage/galaxy.ts';
+import { createRailway } from '../stage/railway.ts';
+import { createSkyEvents } from '../stage/skyevents.ts';
+import { createLaunchPad } from '../props/launchpad.ts';
 import { rock, signpost, cable, footprints } from '../props/terrain.ts';
 import { lampPost, wires, crate, groundShadow } from '../props/details.ts';
 import { createPostOffice } from '../props/postoffice.ts';
@@ -55,8 +59,12 @@ const hintL = el('g', { 'pointer-events': 'none' }, svg);
 
 // --- 空と風景
 const sky = createSky(skyL, defs, { width: W, height: H, horizon: 205 + SHIFT, uid: 'base', earth: EARTH });
-const ships = createShips(shipL, skyGlowL, glowUrl, W);
+// 空の奥: アンドロメダ銀河（常に、ごく淡く）と、まれに通る銀河鉄道
+const andromeda = createAndromeda(skyL, defs, 205, 100, 52, -24);
+const railway = createRailway(skyL, skyGlowL, glowUrl, W, filter);
+const ships = createShips(shipL, skyGlowL, glowUrl, W, false);
 const land = createLandscape(backL, groundL, glowL, glowUrl, W, H);
+
 
 // --- 建物の足もとの影（地面の層。光は左上から、影は右へ）
 for (const [x0, x1, gy, reach] of [[34, 100, 284, 20], [118, 202, 282, 24], [222, 324, 286, 22], [596, 612, 232, 12], [398, 426, 185, 8]] as Array<[number, number, number, number]>) groundShadow(groundL, x0, x1, gy, reach);
@@ -85,9 +93,18 @@ signpost(signG, 522, 306, '静かの海 第3基地', 'ここより居住区');
 const robotG = mk(), roverG = mk();
 const robot = createRobot(robotG, glowL, glowUrl, 246, 290, ROBOT_Y, 0.78);
 const rover = createRover(roverG, glowL, defs, glowUrl, ROVER_STOP.work, ROVER_Y);
+// 発射場（中景の右）: クラシックなロケットが、ときどき打ち上がり、ときどき帰ってくる
+const PAD_Y = 320;
+const padG = mk();
+const pad = createLaunchPad(padG, glowL, glowUrl, 700, PAD_Y);
+const skyEvents = createSkyEvents({
+  ship: { start: () => ships.launch(), get busy() { return ships.busy; } },
+  rocket: { start: () => pad.start(), get busy() { return pad.busy; } },
+  train: { start: () => railway.run(), get busy() { return railway.busy; } },
+});
 const residents = createResidents(actorsL, defs, { rover, lighthouse });
 const sortables: Array<{ g: SVGGElement; y: () => number }> = [
-  { g: signG, y: () => 306 }, { g: robotG, y: () => ROBOT_Y }, { g: roverG, y: () => ROVER_Y },
+  { g: signG, y: () => 306 }, { g: robotG, y: () => ROBOT_Y }, { g: roverG, y: () => ROVER_Y }, { g: padG, y: () => PAD_Y },
   ...residents.all.map((r, i) => ({ g: residents.groups[i], y: () => r.y })),
 ];
 let order = '';
@@ -120,11 +137,15 @@ hint.setAttribute('opacity', '0.4');
 declare global { interface Window { __press?: (i: number) => void } }
 window.__press = (i) => residents.all[i]?.press();
 // 検証用: 住人・ローバー・宇宙船をのぞけるように
-Object.assign(window, { __residents: residents.all, __rover: rover, __ships: ships, __post: post });
+Object.assign(window, { __residents: residents.all, __rover: rover, __ships: ships, __post: post, __pad: pad, __railway: railway });
 
 run((t, dt) => {
   sky.update(t, dt);
+  andromeda.update(t);
+  railway.update(t, dt);
   ships.update(t, dt);
+  pad.update(t, dt);
+  skyEvents.update(t);
   land.update(t, dt);
   observatory.update(t, dt);
   lighthouse.update(t, dt);

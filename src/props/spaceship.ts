@@ -7,9 +7,9 @@ import { glow } from '../theme/light.ts';
 import { onTap } from '../interaction/pointer.ts';
 import { SP, SD, line, solidShape, colourShape } from './kit.ts';
 
-export interface Ships { update(t: number, dt: number): void; launch(): void }
+export interface Ships { update(t: number, dt: number): void; launch(): boolean; readonly busy: boolean }
 
-export function createShips(sky: SVGGElement, glowLayer: SVGGElement, glowUrl: string, W: number): Ships {
+export function createShips(sky: SVGGElement, glowLayer: SVGGElement, glowUrl: string, W: number, auto = true): Ships {
   const rnd = seeded(5);
   // ロケット（右向き）
   const rocket = el('g', { opacity: 0 }, sky);
@@ -26,20 +26,22 @@ export function createShips(sky: SVGGElement, glowLayer: SVGGElement, glowUrl: s
   const g1 = glow(glowLayer, glowUrl, 7);
 
   let kind: 'rocket' | 'saucer' = 'rocket', t0 = -999, dur = 50, x0 = 0, x1 = 0, y0 = 0, next = 45, now = 0, flash = 0;
-  const launch = () => {
-    if (now - t0 < dur) return;
+  const launch = (): boolean => {
+    if (now - t0 < dur) return false;
     kind = rnd() < 0.55 ? 'rocket' : 'saucer';
     const ltr = rnd() < 0.5;
     x0 = ltr ? -20 : W + 20; x1 = ltr ? W + 20 : -20;
     y0 = rnd(96, 160); dur = rnd(38, 55); t0 = now;
+    return true;
   };
   for (const n of [rocket, saucer]) onTap(n, () => { flash = 1; }, '宇宙船');
 
   return {
     launch,
+    get busy() { return now - t0 < dur; },
     update(t, dt) {
       now = t;
-      if (t > next) { launch(); next = t + rnd(120, 200); }
+      if (auto && t > next) { launch(); next = t + rnd(120, 200); }
       flash = Math.max(0, flash - dt * 0.7);
       const u = (t - t0) / dur;
       const active = u >= 0 && u <= 1;
