@@ -52,6 +52,15 @@ SVG と TypeScript で、ブラウザの中にリアルタイムで描いてい�
 
 ## 見られるページ
 
+ブラウザでそのまま見られます（GitHub Pages）。
+
+- 月面基地シーン（最新版）: <https://hiroumi.github.io/moonwalking/base.html>
+- デザイン比較: <https://hiroumi.github.io/moonwalking/>
+- 歩行テスト: <https://hiroumi.github.io/moonwalking/walk.html>
+- 過去の版: [v3](https://hiroumi.github.io/moonwalking/archive/v3/base.html) / [v2](https://hiroumi.github.io/moonwalking/archive/v2/base.html) / [v1](https://hiroumi.github.io/moonwalking/archive/v1/base.html)
+
+`main` に push すると、GitHub Actions（`.github/workflows/pages.yml`）が自動でビルドして公開し直します。
+
 | ページ | 内容 |
 |---|---|
 | `base.html` | **月面基地のシーン（最新版 v4）** |

@@ -2,6 +2,8 @@ import { defineConfig } from 'vite';
 import { resolve } from 'node:path';
 
 export default defineConfig({
+  // 相対パスで出力する（GitHub Pages の https://hiroumi.github.io/moonwalking/ のようなサブフォルダでも動くように）
+  base: './',
   server: { port: 5174 },
   build: {
     rollupOptions: {
