@@ -9,8 +9,9 @@ import { onTap } from '../interaction/pointer.ts';
 import { SP, SD, line, solidShape, colourShape, label } from './kit.ts';
 import { createWindow, type LitWindow } from './window.ts';
 import { createDish, type Dish } from './dish.ts';
+import { ladder, gauge, pipe, bolts, slideDoor, type Door } from './details.ts';
 
-export interface PostOffice { update(t: number, dt: number): void; windows: LitWindow[]; dish: Dish; receive(): void }
+export interface PostOffice { update(t: number, dt: number): void; windows: LitWindow[]; dish: Dish; door: Door; receive(): void }
 
 export function createPostOffice(p: SVGGElement, air: SVGGElement, glowLayer: SVGGElement, glowUrl: string, svg: SVGSVGElement, x0: number, gy: number, earth: [number, number]): PostOffice {
   const W = 66, x1 = x0 + W, eave = gy - 32;
@@ -25,13 +26,20 @@ export function createPostOffice(p: SVGGElement, air: SVGGElement, glowLayer: SV
   // 看板
   solidShape(p, `M${x0 + 12} ${eave - 2} L${x1 - 10} ${eave - 2} L${x1 - 10} ${eave + 6} L${x0 + 12} ${eave + 6} Z`);
   label(p, x0 + 12 + (W - 22) / 2, eave + 4.1, '月面郵便局', 5);
-  // 扉（上が丸い）とガラス
+  // 屋根と看板だけを「郵便局」の当たり判定に（窓や扉のクリックを邪魔しない）
+  const hit = el('rect', { x: x0, y: eave - 12, width: W, height: 19, fill: 'transparent' }, p);
+  // 引き戸、配管、ハシゴ、計器、ボルト
   const dx = x0 + 42;
-  solidShape(p, `M${dx - 7} ${gy} L${dx - 7} ${gy - 17} Q${dx - 7} ${gy - 24} ${dx} ${gy - 24} Q${dx + 7} ${gy - 24} ${dx + 7} ${gy - 17} L${dx + 7} ${gy} Z`);
-  line(p, `M${dx} ${gy - 24} L${dx} ${gy} M${dx + 3} ${gy - 10} L${dx + 4.5} ${gy - 10}`, SD);
+  const door = slideDoor(p, glowLayer, glowUrl, dx - 6, gy - 22, dx + 6, gy);
+  pipe(p, [[x0 + 4, eave + 1], [x0 + 4, gy - 7], [x0 - 4, gy - 7]], 2);
+  ladder(p, x1 + 2.6, eave - 1, gy - 0.5, 3.8);
+  const g1 = gauge(p, dx + 11, gy - 15, 2.1, 3);
+  line(p, `M${dx + 9.4} ${gy - 9} L${dx + 12.6} ${gy - 9} M${dx + 9.4} ${gy - 7} L${dx + 12.6} ${gy - 7}`, SD);
+  bolts(p, x0 + 3, gy - 2, x1 - 3, gy - 2, 10, 0.42);
+  line(p, `M${x0 + 25} ${gy - 13} L${x0 + 31} ${gy - 13}`, SP * 1.2);
+  line(p, `M${mx} ${eave - 4} Q${mx + 6} ${eave + 2} ${x0 + 4} ${eave + 1}`, SD);
   const windows = [
     createWindow(p, glowLayer, glowUrl, { kind: 'round', x: x0 + 15, y: gy - 17, r: 5.4, seed: 7, title: '郵便局の丸窓' }),
-    createWindow(p, glowLayer, glowUrl, { kind: 'rect', x: dx, y: gy - 17.5, w: 8, h: 6, seed: 8, title: '扉のガラス' }),
   ];
   // 郵便ポスト（錆色）と旗
   const px = x1 + 9;
@@ -63,7 +71,6 @@ export function createPostOffice(p: SVGGElement, air: SVGGElement, glowLayer: SV
   let flagUp = 0;
   const receive = () => { if (phase === 'idle') { phase = 'turn'; pt0 = now; dish.aim(Math.PI / 2, 8); } };
   onTap(flagG, receive);
-  const hit = el('rect', { x: x0, y: eave - 4, width: W + 14, height: gy - eave + 4, fill: 'transparent' }, p);
   onTap(hit, receive, '月面郵便局（クリックで手紙を受信）');
 
   const along = (u: number): [number, number] => {
@@ -73,11 +80,13 @@ export function createPostOffice(p: SVGGElement, air: SVGGElement, glowLayer: SV
   };
 
   return {
-    windows, dish, receive,
+    windows, dish, receive, door,
     update(t, dt) {
       now = t;
       dish.update(t, dt);
       for (const w of windows) w.update(t, dt);
+      door.update(t, dt);
+      g1.update(t);
       if (phase === 'idle' && t > next) receive();
       let lamp = 0.35 + 0.15 * Math.sin(t * 0.9);
       if (phase === 'turn') { lamp = 0.6 + 0.4 * Math.sin(t * 8); if (t - pt0 > 2.6) { phase = 'fly'; pt0 = t; } }

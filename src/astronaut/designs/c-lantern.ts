@@ -72,7 +72,9 @@ export const designC: AstronautDesign = {
       gait: rig.gait,
       get greeting() { return gesture.active; },
       greet,
-      update({ t, dt, phase, go, activity = 0 }) {
+      update({ t, dt, phase, go, activity = 0, task }) {
+        // 灯台では、ランタンを高く掲げる
+        const high = task === 'beacon' ? activity : 0;
         const gt = gesture.step(dt);
         const br = breath(t, 2.2);
 
@@ -99,7 +101,7 @@ export const designC: AstronautDesign = {
         S.setUpper(dx, dy, 1.5 * go, [40, 69.8]);
         S.setShadow(lift, 13);
 
-        helmetG.setAttribute('transform', `rotate(${f(look.step(t, dt) - 3 * envelope(gt, 0.3, 0.8, 2.2, 2.8) - activity * (4 + 6 * Math.sin(t * 0.8)))} 41.6 47) translate(41.6 48) scale(1.3) translate(-41.6 -48)`);
+        helmetG.setAttribute('transform', `rotate(${f(look.step(t, dt) - 3 * envelope(gt, 0.3, 0.8, 2.2, 2.8) - activity * (4 + 6 * Math.sin(t * 0.8)) * (1 - high) - 10 * high)} 41.6 47) translate(41.6 48) scale(1.3) translate(-41.6 -48)`);
 
         // ポンチョ: 上昇中は裾が下に残り、下降中はふわりと持ち上がる
         const h = clamp(hem.step(vy * 0.6 + br * 0.6 + 0.6 * go * Math.sin(4 * Math.PI * phase), dt), -6, 6);
@@ -113,8 +115,8 @@ export const designC: AstronautDesign = {
 
         // 遠い側の手にランタン。振り子で揺れ、灯りがにじむ
         // 見張り: ランタンを胸の高さに掲げて、あたりを見回す
-        const b1 = fU.step(24 + br - 5 * sw * go + 46 * activity, dt);
-        const fa = armFromAngles([35.4, 51], 14, 13, b1, 70 + 26 * activity);
+        const b1 = fU.step(24 + br - 5 * sw * go + 46 * activity + 70 * high, dt);
+        const fa = armFromAngles([35.4, 51], 14, 13, b1, 70 + 26 * activity + 60 * high);
         farArm.draw(fa);
         const hand: Vec = fa[2];
         // 揺れの原因: 一歩ごとの前後の加減速、立ち止まり・歩き出し、跳躍

@@ -6,7 +6,7 @@ import { glow } from '../theme/light.ts';
 import { onTap } from '../interaction/pointer.ts';
 import { SP, SD, line, solidShape, colourShape } from './kit.ts';
 
-export interface Lighthouse { update(t: number, dt: number): void }
+export interface Lighthouse { update(t: number, dt: number): void; /** 3 回またたく（あいさつ）。 */ hello(): void }
 
 export function createLighthouse(p: SVGGElement, glowLayer: SVGGElement, defs: SVGDefsElement, glowUrl: string, x: number, gy: number): Lighthouse {
   const H = 50, wb = 7.5, wt = 4.8, top = gy - H;
@@ -45,6 +45,7 @@ export function createLighthouse(p: SVGGElement, glowLayer: SVGGElement, defs: S
   onTap(hit, () => { hello = 0; }, '灯台');
 
   return {
+    hello() { if (hello < 0) hello = 0; },
     update(_t, dt) {
       phi += dt * ((2 * Math.PI) / 9);
       const c = Math.cos(phi), s = Math.sin(phi);

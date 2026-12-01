@@ -1,5 +1,6 @@
 // クラシックカーのような月面ローバー: 丸いフェンダー、ガラスの風防、白いリムの車輪、丸いライト、メッキのバンパー。
-// 2 点のあいだをゆっくり短く行き来する（戻りはバックで）。車輪は滑らずに回り、車体は小さく揺れる。
+// 建物のあいだで荷物を運ぶ（driveTo で行き先を受け取り、戻りはバックで）。後ろの荷台に荷物が載る。
+// 車輪は滑らずに回り、車体は小さく揺れ、低重力の砂ぼこりがふわりと舞う。
 // クリックするとブレーキをかけて止まり、ライトが点く。しばらくすると消えて、また走り出す。
 import { el, f } from '../../lib/ink.ts';
 import { spring, pendulum, clamp } from '../../lib/motion.ts';
@@ -8,12 +9,23 @@ import { glow } from '../theme/light.ts';
 import { onTap } from '../interaction/pointer.ts';
 import { SP, SD, line, solidShape, colourShape } from './kit.ts';
 
-export interface Rover { update(t: number, dt: number): void; readonly x: number; readonly parked: boolean }
+export interface Rover {
+  update(t: number, dt: number): void;
+  readonly x: number;
+  readonly parked: boolean;
+  /** いま向かっている行き先（止まっていれば null）。 */
+  readonly heading: number | null;
+  driveTo(x: number, then?: () => void): void;
+  cargo(on: boolean): void;
+}
 
 const WR = 6.6;
 const WHEELS = [-19, 19];
 
-export function createRover(p: SVGGElement, glowLayer: SVGGElement, defs: SVGDefsElement, glowUrl: string, xa: number, xb: number, gy: number): Rover {
+export function createRover(p: SVGGElement, glowLayer: SVGGElement, defs: SVGDefsElement, glowUrl: string, x0: number, gy: number): Rover {
+  // 砂ぼこり（地面の層、車体の後ろ）
+  const dust = Array.from({ length: 8 }, () => ({ n: el('circle', { r: 1, fill: '#fdfdfc', class: 'pp', stroke: 'currentColor', 'stroke-width': SD * 0.8, opacity: 0, 'pointer-events': 'none' }, p), t0: -9, x: 0, vx: 0 }));
+  let dustLast = 0;
   const g = el('g', {}, p);
   el('ellipse', { cx: 0, cy: 0.6, rx: 34, ry: 2, fill: C.shadow, opacity: 0.75 }, g);
   const body = el('g', {}, g);
@@ -34,6 +46,10 @@ export function createRover(p: SVGGElement, glowLayer: SVGGElement, defs: SVGDef
   solidShape(body, 'M-34 -10.5 L-38 -10.5 Q-39 -9 -38 -7.5 L-34 -7.5 Z', SD * 1.4);
   const head = el('circle', { cx: 34.2, cy: -15.6, r: 2.3, fill: '#fdfdfc', class: 'pp', stroke: 'currentColor', 'stroke-width': SP * 0.9 }, body);
   const tail = el('circle', { cx: -34.6, cy: -15, r: 1.3, fill: C.rust, stroke: 'currentColor', 'stroke-width': SD }, body);
+  // 荷台の荷物
+  const load = el('g', { opacity: 0 }, body);
+  colourShape(load, 'M-31 -21 L-19 -21 L-19 -29 L-31 -29 Z', '#e2d3b4');
+  line(load, 'M-25 -29 L-25 -21 M-31 -25 L-19 -25 M-27 -29 Q-25 -32 -23 -29', SD);
   // 車輪: 白いリムとスポーク
   const spokes = WHEELS.map((wx) => {
     el('circle', { cx: wx, cy: -WR, r: WR, fill: '#fdfdfc', class: 'pp', stroke: 'currentColor', 'stroke-width': SP }, g);
@@ -49,25 +65,27 @@ export function createRover(p: SVGGElement, glowLayer: SVGGElement, defs: SVGDef
   const cone = el('path', { fill: 'url(#rover-beam)', opacity: 0, 'pointer-events': 'none' }, glowLayer);
   const hGlow = glow(glowLayer, glowUrl, 9);
 
-  let x = xa, v = 0, goal = xb, wait = 3, roll = 0, lights = 0, stopUntil = -1, now = 0;
+  let x = x0, v = 0, goal: number | null = null, then: (() => void) | undefined, roll = 0, lights = 0, stopUntil = -1, now = 0;
   const bounce = spring(40, 5), whipP = pendulum(14, 1.2);
   const hit = el('rect', { x: -40, y: -36, width: 80, height: 38, fill: 'transparent' }, g);
   onTap(hit, () => { stopUntil = now + 5.5; }, '月面ローバー（クリックで停車してライト点灯）');
 
   return {
     get x() { return x; },
-    get parked() { return Math.abs(v) < 0.05; },
+    get parked() { return goal === null && Math.abs(v) < 0.05; },
+    get heading() { return goal; },
+    driveTo(gx, cb) { goal = gx; then = cb; },
+    cargo(on) { load.setAttribute('opacity', on ? '1' : '0'); },
     update(t, dt) {
       now = t;
       const stopped = t < stopUntil;
       let want = 0;
       if (!stopped) {
-        if (wait > 0) { wait -= dt; }
-        else {
+        if (goal !== null) {
           const rem = goal - x;
           // ゆっくり加速し、残りの距離に応じて減速する
-          want = clamp(rem * 0.5, -7, 7);
-          if (Math.abs(rem) < 0.15 && Math.abs(v) < 0.2) { goal = goal === xb ? xa : xb; wait = 6 + Math.random() * 4; want = 0; }
+          want = clamp(rem * 0.45, -8, 8);
+          if (Math.abs(rem) < 0.15 && Math.abs(v) < 0.2) { goal = null; want = 0; const cb = then; then = undefined; cb?.(); }
         }
       }
       const prevV = v;
@@ -93,6 +111,20 @@ export function createRover(p: SVGGElement, glowLayer: SVGGElement, defs: SVGDef
       head.classList.toggle('pp', lights <= 0.05);
       tail.setAttribute('fill-opacity', f(0.6 + 0.4 * lights));
       g.setAttribute('transform', `translate(${f(x)} ${gy})`);
+      // 砂ぼこり: 走っているあいだ、後輪のうしろから。低重力なので、ゆっくり高く舞って、ゆっくり消える
+      if (Math.abs(v) > 1.5 && t - dustLast > 0.45) {
+        dustLast = t;
+        const d = dust.reduce((a, b) => (a.t0 < b.t0 ? a : b));
+        d.t0 = t; d.x = x + (v > 0 ? -24 : 24); d.vx = -Math.sign(v) * 2;
+      }
+      for (const d of dust) {
+        const u = (t - d.t0) / 3.2;
+        if (u < 0 || u > 1) { d.n.setAttribute('opacity', '0'); continue; }
+        d.n.setAttribute('cx', f(d.x + d.vx * u * 3.2));
+        d.n.setAttribute('cy', f(gy - 1 - 7 * Math.sin(Math.PI * u * 0.8)));
+        d.n.setAttribute('r', f(0.8 + 2.6 * u));
+        d.n.setAttribute('opacity', f(0.7 * (1 - u)));
+      }
       const hx = x + 34.2, hy = gy - 15.6 + b;
       cone.setAttribute('d', `M${f(hx)} ${f(hy - 1.5)} L${f(hx + 70)} ${f(hy - 6)} L${f(hx + 70)} ${f(hy + 14)} L${f(hx)} ${f(hy + 1.5)} Z`);
       cone.setAttribute('opacity', f(lights * 0.9));

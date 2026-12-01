@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>月面基地 v1</title>
+<style>
+  /* ページの背景は固定。月面の色はカードの中だけ。 */
+  html, body { margin: 0; background: #e9e6df; color: #2a2a33; }
+  body { min-height: 100vh; display: grid; place-items: center; font: 15px/1.6 ui-serif, "Hiragino Mincho ProN", "Yu Mincho", Georgia, serif; }
+  main { width: min(94vw, calc((100vh - 120px) * 2), 1280px); padding: 24px 0 32px; }
+  h1 { font-size: 19px; font-weight: 600; margin: 0 0 2px; letter-spacing: .04em; }
+  header p { margin: 0 0 16px; color: #6b6760; font-size: 13.5px; }
+  header a { color: inherit; }
+  #card { aspect-ratio: 2 / 1; border-radius: 14px; overflow: hidden; background: #10153a; touch-action: none;
+          box-shadow: 0 0 0 1px rgba(30, 28, 40, .12), 0 16px 44px -18px rgba(20, 22, 50, .5); }
+  #card svg { display: block; width: 100%; height: 100%; user-select: none; }
+  #card svg .pp { fill: var(--paper, #f6f3ea); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>月面基地の日常 ― 静かの海 第3基地（v1・保存版）</h1>
+    <p><a href="../../base.html">最新版へ</a>　·　<a href="../../">デザイン比較</a>　·　<a href="../../walk.html">歩行テスト</a></p>
+  </header>
+  <div id="card"></div>
+</main>
+<script type="module" src="./src/base/main.ts"></script>
+</body>
+</html>

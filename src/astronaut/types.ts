@@ -11,6 +11,9 @@ export interface FrameInput {
   go: number;
   /** 0…1: その場での作業ポーズ（A: 地面を調べる / B: 手元を点検 / C: ランタンを掲げて見回す）。 */
   activity?: number;
+  /** その場での仕事の種類（Stop.task）と、始まってからの秒数。 */
+  task?: string;
+  taskT?: number;
 }
 
 export interface FigureContext {

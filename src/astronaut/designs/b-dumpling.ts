@@ -63,7 +63,7 @@ export const designB: AstronautDesign = {
       gait: rig.gait,
       get greeting() { return gesture.active; },
       greet,
-      update({ t, dt, phase, go, activity = 0 }) {
+      update({ t, dt, phase, go, activity = 0, task }) {
         const gt = gesture.step(dt);
         const raise = envelope(gt, 0, 0.55, 2.2, 2.9);
         const nod = envelope(gt, 0.55, 0.95, 1.4, 1.95);
@@ -77,11 +77,13 @@ export const designB: AstronautDesign = {
         const sw = rig.swing(p);
         const dy = body.step(p.bob, dt);
         const act = activity;
-        const lean = rock.step(2.4 * go + 2.2 * sw * go + 7 * act, dt);
+        // 見上げる仕事（アンテナの点検）では、上体を少し反らして上を指す
+        const up = task === 'lookup' ? act : 0;
+        const lean = rock.step(2.4 * go + 2.2 * sw * go + 7 * (act - up) - 4 * up, dt);
         S.setUpper(p.hip[0] - 40, dy + br + DROP, lean + 3.5 * nod, [40, 91.4]);
         S.setShadow(0, 17);
 
-        helmetG.setAttribute('transform', `rotate(${f(look.step(t, dt) + 9 * nod + 7 * act - (dy - p.bob) * 1.2)} 41 55) translate(41 55) scale(1.2) translate(-41 -55)`);
+        helmetG.setAttribute('transform', `rotate(${f(look.step(t, dt) + 9 * nod + 7 * (act - up) - 16 * up - (dy - p.bob) * 1.2)} 41 55) translate(41 55) scale(1.2) translate(-41 -55)`);
 
         // 作業灯: ふだんはほのかに、反応中は 2 回またたく
         const blink = gt > 0.9 && gt < 1.9 ? 0.5 + 0.5 * Math.cos((2 * Math.PI * (gt - 0.9)) / 0.5) : 1;
@@ -91,7 +93,7 @@ export const designB: AstronautDesign = {
         // 手前の手はバイザーの前まで上がって小さく振る（IK）
         const wave = envelope(gt, 0.5, 0.75, 2.0, 2.3);
         // 点検: 手前の手を前に出して、こつこつと小刻みに作業する
-        const work: Vec = [60 + 1.2 * Math.sin(t * 7), 72 + 1.4 * Math.sin(t * 3.1)];
+        const work: Vec = up > 0 ? [58 + 1.2 * Math.sin(t * 1.7), 47 + 0.8 * Math.sin(t * 2.3)] : [60 + 1.2 * Math.sin(t * 7), 72 + 1.4 * Math.sin(t * 3.1)];
         const restW: Vec = lerpV([rest[0] + 2.2 * sw * go, rest[1] - 0.8 * go], work, act);
         const target = lerpV(restW, [60 + 1.8 * wave * Math.sin((gt - 0.5) * 2 * Math.PI * 2.2), 50.6], raise);
         nearArm.draw(armToTarget(sh, 9, 9, [hx.step(target[0], dt), hy.step(target[1] + br, dt)]));

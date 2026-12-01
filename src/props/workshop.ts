@@ -7,6 +7,7 @@ import { glow } from '../theme/light.ts';
 import { onTap } from '../interaction/pointer.ts';
 import { SP, SD, line, solidShape, colourShape, label } from './kit.ts';
 import { createWindow, type LitWindow } from './window.ts';
+import { ladder, gauge, pipe, bolts, tank, crate } from './details.ts';
 
 export interface Workshop { update(t: number, dt: number): void; windows: LitWindow[]; door: [number, number] }
 
@@ -52,6 +53,16 @@ export function createWorkshop(p: SVGGElement, glowLayer: SVGGElement, glowUrl: 
     createWindow(p, glowLayer, glowUrl, { kind: 'rect', x: x1 - 15, y: gy - 24, w: 10, h: 8, seed: 6, on: false, title: '工房の窓' }),
   ];
 
+  // ハシゴ（左の壁から屋根へ）、煙突へ続く配管、計器盤、ボンベ、積んだ木箱
+  ladder(p, x0 + 7, arcY(x0 + 7) + 1, gy - 0.5, 4);
+  pipe(p, [[cx + 3.2, top + 6], [x1 - 6, top + 6], [x1 - 6, gy - 30]], 1.8);
+  solidShape(p, `M${x0 + 68} ${gy - 15} L${x0 + 80} ${gy - 15} L${x0 + 80} ${gy - 5} L${x0 + 68} ${gy - 5} Z`, SD * 1.4);
+  const gs = [gauge(p, x0 + 71.4, gy - 11, 1.8, 5), gauge(p, x0 + 76.6, gy - 11, 1.8, 6)];
+  const led = el('circle', { cx: x0 + 74, cy: gy - 7, r: 0.7, fill: C.lamp }, p);
+  bolts(p, x0 + 3, gy - 1.6, x1 - 3, gy - 1.6, 11, 0.42);
+  tank(p, x1 + 22, gy, 4.2, 13);
+  tank(p, x1 + 27, gy, 4.2, 11);
+  crate(p, x1 + 10.5, gy - 10, 9, 6, '#e2d3b4');
   // 外の木箱と立てかけたタイヤ
   colourShape(p, `M${x1 + 4} ${gy} L${x1 + 4} ${gy - 10} L${x1 + 17} ${gy - 10} L${x1 + 17} ${gy} Z`, '#d8c7a6');
   line(p, `M${x1 + 4} ${gy - 10} L${x1 + 17} ${gy} M${x1 + 4} ${gy - 5} L${x1 + 17} ${gy - 5}`, SD);
@@ -74,6 +85,8 @@ export function createWorkshop(p: SVGGElement, glowLayer: SVGGElement, glowUrl: 
     update(t, dt) {
       now = t;
       for (const w of windows) w.update(t, dt);
+      for (const g of gs) g.update(t);
+      led.setAttribute('opacity', (t % 2.2) < 1.1 ? '1' : '0.25');
       spark = Math.max(0, spark - dt * 1.2);
       const flick = 0.85 + 0.06 * Math.sin(t * 1.3) + 0.15 * spark * Math.abs(Math.sin(t * 25));
       inner.setAttribute('opacity', f(flick));

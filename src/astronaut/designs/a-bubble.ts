@@ -53,6 +53,7 @@ export const designA: AstronautDesign = {
     el('path', { d: 'M32.4 33.6 Q34 28 39.4 26.4 M33.4 38.4 L33.3 36.6', fill: 'none', stroke: C.paper, 'stroke-width': 1.1, 'stroke-linecap': 'round' }, helmetG);
     keepPen(helmetG, 1.3);
     const nearArm = armSet(S.front, 4.8, 2.6);
+    const sample = el('ellipse', { rx: 1.7, ry: 1.2, fill: '#d9d3c4', stroke: 'currentColor', 'stroke-width': PEN * 0.6, opacity: 0 }, S.front);
 
     const antenna = spring(16, 1.6);
     const nU = spring(24, 6, 8), nF = spring(24, 6, 14), fU = spring(24, 6, -6);
@@ -64,19 +65,23 @@ export const designA: AstronautDesign = {
       gait: rig.gait,
       get greeting() { return gesture.active; },
       greet,
-      update({ t, dt, phase, go, activity = 0 }) {
+      update({ t, dt, phase, go, activity = 0, task, taskT = 0 }) {
         const gt = gesture.step(dt);
         const up = envelope(gt, 0, 0.7, 2.05, 2.9);
         const wave = envelope(gt, 0.55, 0.8, 1.85, 2.1);
         const br = breath(t);
 
         const act = activity;
-        const p = rig.solve(phase, go, 0.5 * up + 3.5 * act, 0);
+        // 採取: しゃがんで地面に手を伸ばし（reach）、拾った石を胸のポーチへ（stow）
+        const sampling = task === 'sample';
+        const reach = sampling ? envelope(taskT, 1.4, 2.4, 2.9, 3.6) : 0;
+        const stow = sampling ? envelope(taskT, 3.0, 3.6, 4.3, 4.9) : 0;
+        const p = rig.solve(phase, go, 0.5 * up + 3.5 * act + 4.5 * reach, 0);
         legs.draw(p);
         const sw = rig.swing(p);
         // 跳ねて上下する速さ（上向き正）。着地や踏み切りでアンテナがしなる
         const vy = clamp((prevBob - p.bob) / Math.max(dt, 1e-3), -40, 40); prevBob = p.bob;
-        const lean = 5 * go - 2.5 * up + 10 * act;
+        const lean = 5 * go - 2.5 * up + 10 * act + 9 * reach;
         S.setUpper(p.hip[0] - 40, p.bob + br + DROP, lean, [40, 74.7]);
         S.setShadow(Math.max(0, -p.bob), 14);
 
@@ -93,9 +98,14 @@ export const designA: AstronautDesign = {
 
         // 腕は脚と逆に、肘を曲げて大きめに振る（跳ねる勢いを腕でとる）
         // 探査: 前かがみで、手前の手を地面のほうへ伸ばす
-        const a1 = nU.step(lerp(8 + 30 * act, 150, up) + br * 1.5 + sw * 26 * go, dt);
-        const a2 = nF.step(lerp(14 + go * (sw * 26 + 24) + 34 * act + 4 * act * Math.sin(t * 2.2), 172, up) + 26 * wave * Math.sin((gt - 0.55) * 2 * Math.PI * 1.6), dt);
-        nearArm.draw(armFromAngles([45.4, 53.4], 13, 12, a1, a2));
+        const a1 = nU.step(lerp(8 + 30 * act + 26 * reach - 18 * stow, 150, up) + br * 1.5 + sw * 26 * go, dt);
+        const a2 = nF.step(lerp(14 + go * (sw * 26 + 24) + 34 * act + 4 * act * (1 - reach) * Math.sin(t * 2.2) + 14 * reach + 70 * stow, 172, up) + 26 * wave * Math.sin((gt - 0.55) * 2 * Math.PI * 1.6), dt);
+        const na = armFromAngles([45.4, 53.4], 13, 12, a1, a2);
+        nearArm.draw(na);
+        // 拾った石（手の中）
+        const holding = sampling && taskT > 2.75 && taskT < 4.6;
+        sample.setAttribute('opacity', holding ? '1' : '0');
+        sample.setAttribute('cx', f(na[2][0] + 1.6)); sample.setAttribute('cy', f(na[2][1] + 0.6));
         const b1 = fU.step(-6 - 8 * up - br - sw * 28 * go, dt);
         farArm.draw(armFromAngles([35.4, 53.2], 13, 12, b1, b1 + 6 + 34 * go));
       },

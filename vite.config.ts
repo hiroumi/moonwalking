@@ -9,6 +9,7 @@ export default defineConfig({
         compare: resolve(import.meta.dirname, 'index.html'),
         walk: resolve(import.meta.dirname, 'walk.html'),
         base: resolve(import.meta.dirname, 'base.html'),
+        baseV1: resolve(import.meta.dirname, 'archive/v1/base.html'),
       },
     },
   },
