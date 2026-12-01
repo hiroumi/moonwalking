@@ -164,6 +164,7 @@ declare global { interface Window { __step?: (seconds?: number) => number } }
 /**
  * Animation loop calling draw(t, dt) with t and dt in seconds.
  *  ?t=1.25  freeze at a time (check a pose)
+ *  ?still   draw one frame only (instead of following prefers-reduced-motion)
  *  ?debug   no rAF; exposes window.__step(seconds) to advance in exact 1/60 s steps —
  *           for headless checks and frame capture (background tabs throttle rAF)
  */
@@ -176,7 +177,9 @@ export function run(draw: (t: number, dt: number) => void): () => void {
     return () => {};
   }
   const frozen = q.has('t') ? Number(q.get('t')) : null;
-  const still = frozen !== null || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // line-art-studio での変更: OS の「動きを減らす」設定では止めない（Windows でアニメーション効果が
+  // オフだと常に有効になり、クリックしても何も動かなくなるため）。静止表示は ?still で明示的に選ぶ。
+  const still = frozen !== null || q.has('still');
   const t0 = performance.now();
   let id = 0, prev = 0;
   const tick = (now: number) => {

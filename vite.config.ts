@@ -1,5 +1,15 @@
 import { defineConfig } from 'vite';
+import { resolve } from 'node:path';
 
 export default defineConfig({
   server: { port: 5174 },
+  build: {
+    rollupOptions: {
+      input: {
+        compare: resolve(import.meta.dirname, 'index.html'),
+        walk: resolve(import.meta.dirname, 'walk.html'),
+        base: resolve(import.meta.dirname, 'base.html'),
+      },
+    },
+  },
 });

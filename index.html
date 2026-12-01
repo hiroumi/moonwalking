@@ -3,19 +3,36 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Line Art Studio</title>
+<title>月面基地 宇宙飛行士案</title>
 <style>
-  /* ページ背景は固定。シーンの色はカードの中だけで変える（スキルのルール） */
-  html, body { margin: 0; height: 100%; background: #ebe8e2; }
-  body { display: grid; place-items: center; }
-  .card { width: min(92vw, calc((100vh - 48px) * 2)); aspect-ratio: 2 / 1; border-radius: 16px; overflow: hidden; background: #fdfcf8;
-          box-shadow: 0 0 0 1px rgba(40, 34, 26, .10), 0 18px 50px -18px rgba(40, 34, 26, .35); }
-  #stage, #stage svg { display: block; width: 100%; height: 100%; }
-  #stage svg .pp { fill: var(--paper, #fdfdfc); }
+  /* ページの背景は固定。月面の色はカードの中だけ。 */
+  html, body { margin: 0; background: #e9e6df; color: #2a2a33; }
+  body { min-height: 100vh; display: grid; place-items: center; font: 15px/1.6 ui-serif, "Hiragino Mincho ProN", "Yu Mincho", Georgia, serif; }
+  main { width: min(1120px, calc(100vw - 32px)); padding: 32px 0 40px; }
+  h1 { font-size: 19px; font-weight: 600; margin: 0 0 2px; letter-spacing: .04em; }
+  header p { margin: 0 0 22px; color: #6b6760; font-size: 13.5px; }
+  #grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
+  #grid.solo { grid-template-columns: min(460px, 100%); justify-content: center; }
+  @media (max-width: 760px) { #grid { grid-template-columns: min(420px, 100%); justify-content: center; } }
+  figure { margin: 0; }
+  .card { aspect-ratio: 4 / 5; border-radius: 14px; overflow: hidden; background: #10153a; outline: none;
+          box-shadow: 0 0 0 1px rgba(30, 28, 40, .12), 0 16px 44px -18px rgba(20, 22, 50, .5); }
+  .card:focus-visible { box-shadow: 0 0 0 2px #c06a43, 0 16px 44px -18px rgba(20, 22, 50, .5); }
+  .card svg { display: block; width: 100%; height: 100%; }
+  .card svg .pp { fill: var(--paper, #f6f3ea); }
+  figcaption { padding: 10px 2px 0; font-size: 14.5px; }
+  figcaption b { font-weight: 600; margin-right: .4em; }
+  figcaption small { display: block; color: #6b6760; font-size: 12.5px; }
 </style>
 </head>
 <body>
-  <div class="card"><div id="stage"></div></div>
-  <script type="module" src="./src/main.ts"></script>
+<main>
+  <header>
+    <h1>月面基地の日常 ― 宇宙飛行士デザイン案</h1>
+    <p>飛行士をクリック（またはカードを選んで Enter）すると、あいさつを返します。　<a href="./walk.html" style="color:inherit">歩行テストへ</a></p>
+  </header>
+  <section id="grid"></section>
+</main>
+<script type="module" src="./src/compare/main.ts"></script>
 </body>
 </html>
