@@ -24,7 +24,8 @@ import { createShips } from '../props/spaceship.ts';
 import { label } from '../props/kit.ts';
 import { createResidents } from './residents.ts';
 import { createDirector } from './director.ts';
-import { exposeDebug, setClock } from '../interaction/actions.ts';
+import { exposeDebug, setClock, Picker, register, tapActor, type Actor } from '../interaction/actions.ts';
+import { createMailbot } from '../props/mailbot.ts';
 import { W, H, SHIFT, EARTH, PATROL, ROVER_Y, ROVER_STOP, ROBOT_Y, along } from './layout.ts';
 
 const card = document.querySelector<HTMLElement>('#card')!;
@@ -104,8 +105,15 @@ const skyEvents = createSkyEvents({
   train: { start: () => railway.run(), get busy() { return railway.busy; } },
 });
 const residents = createResidents(actorsL, defs, { rover, lighthouse });
+// 郵便配達ロボット（v5）: 郵便局の扉から、家の玄関へ
+const mailG = mk();
+const mailbot = createMailbot(mailG, glowL, glowUrl, {
+  home: [76, 284], dest: [house.porch[0], house.porch[1]],
+  openHome: (o) => (o ? post.door.open() : post.door.close()),
+  openDest: (o) => (o ? house.door.open() : house.door.close()),
+});
 const sortables: Array<{ g: SVGGElement; y: () => number }> = [
-  { g: signG, y: () => 306 }, { g: robotG, y: () => ROBOT_Y }, { g: roverG, y: () => ROVER_Y }, { g: padG, y: () => PAD_Y },
+  { g: signG, y: () => 306 }, { g: mailG, y: () => mailbot.y }, { g: robotG, y: () => ROBOT_Y }, { g: roverG, y: () => ROVER_Y }, { g: padG, y: () => PAD_Y },
   ...residents.all.map((r, i) => ({ g: residents.groups[i], y: () => r.y })),
 ];
 let order = '';
@@ -124,6 +132,23 @@ rock(frontL, 752, 371, 12, 5, 8);
 rock(frontL, 764, 377, 10, 4, 6);
 rock(frontL, 604, 362, 8, 3, 7);
 rock(frontL, 250, 392, 9, 3, 10);
+
+// --- v5: クリックで起こるアクション（建物）
+const act = (name: string, a: Actor, picker: Picker, tapHook: (fn: () => void) => void) => {
+  register(name, a);
+  tapHook(() => tapActor(a, picker));
+};
+act('post', { actions: ['receive', 'mailbot'], perform: (n) => (n === 'receive' ? post.receive() : n === 'mailbot' ? mailbot.start() : false) },
+  new Picker(['receive', 'mailbot']), (fn) => { post.onTap = fn; });
+act('house', { actions: ['wave', 'visit', 'silhouette'], perform: (n) => (n === 'wave' ? house.wave() : n === 'visit' ? house.visit() : n === 'silhouette' ? (house.silhouette(), true) : false) },
+  new Picker(['wave', 'visit', 'silhouette']), (fn) => { house.onTap = fn; });
+act('workshop', { actions: ['steam', 'shutter', 'machine'], perform: (n) => workshop.perform(n) },
+  new Picker(['steam', 'shutter', 'machine']), (fn) => { workshop.onTap = fn; });
+act('observatory', { actions: ['observe', 'spin', 'track'], perform: (n) => observatory.perform(n) },
+  new Picker(['observe', 'spin', 'track']), (fn) => { observatory.onTap = fn; });
+observatory.onTrack = () => sky.shoot();
+act('lighthouse', { actions: ['hello', 'colors', 'morse'], perform: (n) => lighthouse.perform(n) },
+  new Picker(['hello', 'colors', 'morse']), (fn) => { lighthouse.onTap = fn; });
 
 const director = createDirector({
   rover, robot, post, house, residents: residents.all,
@@ -160,6 +185,7 @@ run((t, dt) => {
   director.update(t, dt);
   robot.update(t, dt);
   rover.update(t, dt);
+  mailbot.update(t, dt);
   for (const r of residents.all) r.step(t, dt);
   sortActors();
 });

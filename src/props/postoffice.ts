@@ -11,7 +11,14 @@ import { createWindow, type LitWindow } from './window.ts';
 import { createDish, type Dish } from './dish.ts';
 import { ladder, gauge, pipe, bolts, slideDoor, stairs, clockFace, patch, streak, dent, type Door } from './details.ts';
 
-export interface PostOffice { update(t: number, dt: number): void; windows: LitWindow[]; dish: Dish; door: Door; receive(): void }
+export interface PostOffice {
+  update(t: number, dt: number): void; windows: LitWindow[]; dish: Dish; door: Door;
+  /** 手紙を受信する（受信中なら false）。 */
+  receive(): boolean;
+  readonly receiving: boolean;
+  /** クリックされたときの動作（v5: シーン側がアクションを選ぶ）。 */
+  onTap: () => void;
+}
 
 export function createPostOffice(p: SVGGElement, air: SVGGElement, glowLayer: SVGGElement, glowUrl: string, svg: SVGSVGElement, x0: number, gy: number, earth: [number, number]): PostOffice {
   const W = 66, x1 = x0 + W, eave = gy - 32;
@@ -85,9 +92,10 @@ export function createPostOffice(p: SVGGElement, air: SVGGElement, glowLayer: SV
   let next = 9, phase: 'idle' | 'turn' | 'fly' | 'arrived' = 'idle', pt0 = 0, now = 0;
   const flag = spring(16, 3.5, 88);
   let flagUp = 0;
-  const receive = () => { if (phase === 'idle') { phase = 'turn'; pt0 = now; dish.aim(Math.PI / 2, 8); } };
-  onTap(flagG, receive);
-  onTap(hit, receive, '月面郵便局（クリックで手紙を受信）');
+  const receive = (): boolean => { if (phase !== 'idle') return false; phase = 'turn'; pt0 = now; dish.aim(Math.PI / 2, 8); return true; };
+  const api = { onTap: () => { receive(); } };
+  onTap(flagG, () => api.onTap());
+  onTap(hit, () => api.onTap(), '月面郵便局');
 
   const along = (u: number): [number, number] => {
     const a = earth, b = dish.feed(), c: [number, number] = [(a[0] + b[0]) / 2, Math.min(a[1], b[1]) - 30];
@@ -95,9 +103,10 @@ export function createPostOffice(p: SVGGElement, air: SVGGElement, glowLayer: SV
     return [v * v * a[0] + 2 * v * u * c[0] + u * u * b[0], v * v * a[1] + 2 * v * u * c[1] + u * u * b[1]];
   };
 
-  return {
+  return Object.assign(api, {
     windows, dish, receive, door,
-    update(t, dt) {
+    get receiving() { return phase !== 'idle'; },
+    update(t: number, dt: number) {
       now = t;
       dish.update(t, dt);
       for (const w of windows) w.update(t, dt);
@@ -127,5 +136,5 @@ export function createPostOffice(p: SVGGElement, air: SVGGElement, glowLayer: SV
       rLamp.setAttribute('fill-opacity', f(lamp));
       rGlow.setAttribute('opacity', f(lamp * 0.8));
     },
-  };
+  });
 }

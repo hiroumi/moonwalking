@@ -6,8 +6,22 @@ import { SP, SD, line, solidShape, colourShape, ellipsePts, poly } from './kit.t
 import { createWindow, type LitWindow } from './window.ts';
 import { ladder, gauge, solarPanel, pipe, bolts, slideDoor, patch, streak, dent, yagi, type Door } from './details.ts';
 import { label } from './kit.ts';
+import { onTap } from '../interaction/pointer.ts';
+import { ease } from '../../lib/motion.ts';
 
-export interface House { update(t: number, dt: number): void; windows: LitWindow[]; door: Door; silhouette(): void }
+export interface House {
+  update(t: number, dt: number): void; windows: LitWindow[]; door: Door;
+  /** 丸窓の中を誰かが横切る。 */
+  silhouette(): void;
+  /** 丸窓から住人が手を振る（v5）。 */
+  wave(): boolean;
+  /** 玄関の扉を開けて、しばらくして閉める（v5）。 */
+  visit(): boolean;
+  readonly busy: boolean;
+  /** 玄関の x と地面の y。 */
+  readonly porch: [number, number];
+  onTap: () => void;
+}
 
 export function createHouse(p: SVGGElement, glowLayer: SVGGElement, glowUrl: string, cx: number, gy: number): House {
   const R = 40, Hd = 38, base = gy - 5;
@@ -49,6 +63,7 @@ export function createHouse(p: SVGGElement, glowLayer: SVGGElement, glowUrl: str
   const porchGlow = glow(glowLayer, glowUrl, 11);
   porchGlow.setAttribute('cx', f(cx - 23)); porchGlow.setAttribute('cy', f(gy - 22));
 
+  const windowsFirst = el('g', {}, p);
   const windows = [
     createWindow(p, glowLayer, glowUrl, { kind: 'round', poolY: gy, x: cx + 3, y: base - 18, r: 5.6, seed: 2, title: '丸い窓' }),
     createWindow(p, glowLayer, glowUrl, { kind: 'round', poolY: gy, x: cx + 24, y: base - 12, r: 4.8, seed: 3, on: false, title: '丸い窓' }),
@@ -62,6 +77,14 @@ export function createHouse(p: SVGGElement, glowLayer: SVGGElement, glowUrl: str
   const silG = el('g', { 'clip-path': 'url(#house-sil)', 'pointer-events': 'none' }, p);
   const sil = el('path', { d: `M-2.2 6 Q-2.4 1.6 0 1.4 Q2.4 1.6 2.2 6 Z M0 1 m-1.7 0 a1.7 1.9 0 1 0 3.4 0 a1.7 1.9 0 1 0 -3.4 0`, fill: C.visor, opacity: 0 }, silG);
   let silT = -1;
+  // 手を振る人影（v5）: 頭と肩、上げた腕。窓の下からせり上がって、手を振って、また沈む
+  const waveG = el('g', { opacity: 0 }, silG);
+  el('path', { d: 'M-3.2 7 Q-3.4 2.6 0 2.4 Q3.4 2.6 3.2 7 Z M0 1.6 m-1.9 0 a1.9 2.1 0 1 0 3.8 0 a1.9 2.1 0 1 0 -3.8 0', fill: C.visor }, waveG);
+  const waveArm = el('path', { fill: 'none', stroke: C.visor, 'stroke-width': 1.3, 'stroke-linecap': 'round' }, waveG);
+  let waveT = -1, visitT = -1;
+  // ドームの当たり判定（窓は後から描くので窓のクリックが優先される）
+  const domeHit = el('path', { d: `M${cx - R} ${base} A${R} ${Hd} 0 0 1 ${cx + R} ${base} Z`, fill: 'transparent' }, p);
+  p.insertBefore(domeHit, windowsFirst);
   // ハシゴ（右の肩から屋根の点検口へ）、計器、配管、ボルト
   ladder(p, cx + 35, base - 17, gy - 0.5, 4.2);
   const g1 = gauge(p, cx + 15, base - 5.2, 2);
@@ -84,10 +107,28 @@ export function createHouse(p: SVGGElement, glowLayer: SVGGElement, glowUrl: str
   el('path', { d: poly(ellipsePts(gx, gy - 2.6, 6.6, 9, 0, 18, Math.PI, Math.PI * 2)), fill: C.glass, 'fill-opacity': 0.18, stroke: 'currentColor', 'stroke-width': SP * 0.8 }, p);
   el('path', { d: `M${gx - 4} ${gy - 7} Q${gx - 3.4} ${gy - 9.6} ${gx - 1} ${gy - 10.6}`, fill: 'none', stroke: C.paper, 'stroke-width': 0.6, 'stroke-linecap': 'round' }, p);
 
-  return {
+  const api: House = {
     windows, door,
-    silhouette() { if (silT < 0 && windows[0].on) silT = 0; },
+    porch: [cx - 23, gy],
+    onTap: () => {},
+    get busy() { return waveT >= 0 || visitT >= 0 || silT >= 0; },
+    silhouette() { if (silT < 0 && waveT < 0 && windows[0].on) silT = 0; },
+    wave() { if (waveT >= 0 || silT >= 0) return false; if (!windows[0].on) windows[0].toggle(); waveT = 0; return true; },
+    visit() { if (visitT >= 0) return false; visitT = 0; door.open(); return true; },
     update(t, dt) {
+      if (waveT >= 0) {
+        waveT += dt;
+        const u = waveT;
+        const rise = ease(Math.min(1, Math.max(0, (u - 0.6) / 0.8))) * (1 - ease(Math.min(1, Math.max(0, (u - 4.6) / 0.8))));
+        const k = Math.max(0, Math.min(1, (u - 1.2) / 0.4)) * (1 - Math.max(0, Math.min(1, (u - 4.2) / 0.4)));
+        const a = (-150 + 30 * Math.sin((u - 1.2) * 2 * Math.PI * 1.3)) * k + 20 * (1 - k);
+        const r = (a * Math.PI) / 180;
+        waveArm.setAttribute('d', `M2.4 4 L${f(2.4 + 4.6 * Math.sin(-r))} ${f(4 + 4.6 * Math.cos(r))}`);
+        waveG.setAttribute('transform', `translate(${f(sx - 1)} ${f(sy - 1 + 7 * (1 - rise))})`);
+        waveG.setAttribute('opacity', f(0.75 * Math.min(1, rise * 3)));
+        if (u > 5.6) { waveT = -1; waveG.setAttribute('opacity', '0'); }
+      }
+      if (visitT >= 0) { visitT += dt; if (visitT > 6) { door.close(); } if (visitT > 7.5) visitT = -1; }
       for (const w of windows) w.update(t, dt);
       door.update(t, dt);
       g1.update(t);
@@ -107,4 +148,6 @@ export function createHouse(p: SVGGElement, glowLayer: SVGGElement, glowUrl: str
       porchGlow.setAttribute('opacity', f(0.75 + 0.06 * Math.sin(t * 1.7)));
     },
   };
+  onTap(domeHit, () => api.onTap(), '丸窓の家');
+  return api;
 }
