@@ -4,17 +4,32 @@ import { seeded } from '../../lib/motion.ts';
 import { C } from '../theme/palette.ts';
 import { SP, SD, line, solidShape, colourShape, label } from './kit.ts';
 
-/** でこぼこの岩（紙で塗って奥を隠す）＋割れ目の線＋足元の影。 */
+/** でこぼこの岩: 紙で塗って奥を隠し、光の当たらない右側にハッチング、右へ落ちる影もハッチングで。 */
+let rockId = 0;
 export function rock(p: Element, x: number, y: number, w: number, h: number, seed = 1): void {
   const r = seeded(seed * 97 + 3);
-  el('ellipse', { cx: f(x), cy: f(y + 0.6), rx: f(w * 0.62), ry: f(Math.max(1, h * 0.14)), fill: C.shadow, opacity: 0.7 }, p);
-  const n = 7, pts: string[] = [];
-  for (let i = 0; i <= n; i++) {
-    const a = Math.PI + (Math.PI * i) / n;
-    const k = i === 0 || i === n ? 1 : r(0.78, 1.08);
-    pts.push(`${f(x + Math.cos(a) * w * 0.5 * k)} ${f(y + Math.sin(a) * h * k)}`);
+  // 右へ伸びる影（地面に寝た細い平行線）
+  let sh = '';
+  const sl = w * 0.9, n = Math.max(2, Math.round(h / 1.4));
+  for (let i = 0; i < n; i++) { const u = i / Math.max(1, n - 1); sh += `M${f(x + w * 0.2)} ${f(y - 0.2 + u * 1.2)} l${f(sl * (1 - u * 0.5))} ${f(0.3)}`; }
+  line(p, sh, SD * 0.7).setAttribute('opacity', '0.5');
+  el('ellipse', { cx: f(x + w * 0.1), cy: f(y + 0.5), rx: f(w * 0.55), ry: f(Math.max(0.8, h * 0.12)), fill: C.shadow, opacity: 0.5 }, p);
+  const k = 7, pts: string[] = [];
+  for (let i = 0; i <= k; i++) {
+    const a = Math.PI + (Math.PI * i) / k;
+    const m = i === 0 || i === k ? 1 : r(0.78, 1.08);
+    pts.push(`${f(x + Math.cos(a) * w * 0.5 * m)} ${f(y + Math.sin(a) * h * m)}`);
   }
-  solidShape(p, `M${pts.join(' L')} Z`);
+  const outline = `M${pts.join(' L')} Z`;
+  solidShape(p, outline);
+  // 右側の陰（輪郭で切り抜いた斜めのハッチング）
+  const id = `rk${rockId++}`;
+  const cp = el('clipPath', { id }, p);
+  el('path', { d: outline }, cp);
+  let hd = '';
+  for (let xx = x + w * 0.05; xx < x + w * 0.6; xx += Math.max(0.8, w / 9)) hd += `M${f(xx)} ${f(y + 0.5)} l${f(h * 0.5)} ${f(-h * 1.3)}`;
+  const hp = line(p, hd, SD * 0.6);
+  hp.setAttribute('clip-path', `url(#${id})`); hp.setAttribute('opacity', '0.6');
   line(p, `M${f(x - w * 0.12)} ${f(y - h * 0.75)} Q${f(x + w * 0.02)} ${f(y - h * 0.4)} ${f(x + w * 0.14)} ${f(y - h * 0.15)}`, SD);
 }
 

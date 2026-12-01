@@ -51,6 +51,9 @@ export const designC: AstronautDesign = {
     }
 
     keepPen(helmetG, 1.3);
+    // ランタンが足もとの地面を淡く照らす（影より手前、脚より奥）
+    const pool = el('ellipse', { cx: 52, cy: 120.4, rx: 34, ry: 4.6, fill: glowFill(ctx.defs, `${ctx.uid}-pool`, '#f0c25a', 0.6), 'pointer-events': 'none', style: 'mix-blend-mode: multiply' }, S.g);
+    S.g.insertBefore(pool, S.legs);
     const lanternG = el('g', {}, S.front);
     const lGlow = glow(lanternG, glowFill(ctx.defs, `${ctx.uid}-gC`), 20);
     lGlow.setAttribute('cy', '9');
@@ -127,6 +130,7 @@ export const designC: AstronautDesign = {
         // 灯りはわずかに揺らぐ（炎のように不規則に、振れが大きいと少し強く）
         lGlow.setAttribute('opacity', f(clamp(0.82 + 0.09 * wobble(t * 2.3, 1.7) + 0.5 * Math.abs(la), 0, 1)));
         lGlow.setAttribute('r', f(20 + 1.2 * wobble(t * 1.7 + 3)));
+        pool.setAttribute('cx', f(hand[0] - 2 + la * 8)); pool.setAttribute('opacity', f(clamp(0.75 + 0.1 * wobble(t * 2.3, 1.7), 0, 1)));
 
         const up = envelope(gt, 0.25, 0.75, 2.25, 2.95);
         const wave = envelope(gt, 0.7, 0.95, 2.0, 2.3);

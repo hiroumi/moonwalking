@@ -2,7 +2,7 @@
 import { el, f } from '../../lib/ink.ts';
 import { wobble, clamp } from '../../lib/motion.ts';
 import { C } from '../theme/palette.ts';
-import { glow } from '../theme/light.ts';
+import { glow, pool as groundPool } from '../theme/light.ts';
 import { onTap } from '../interaction/pointer.ts';
 import { SP, SD, line } from './kit.ts';
 
@@ -14,6 +14,8 @@ export interface WindowSpec {
   on?: boolean;
   seed?: number;
   title?: string;
+  /** 窓の光が落ちる地面の y（指定すると足もとに淡い光だまりができる）。 */
+  poolY?: number;
 }
 
 export interface LitWindow { update(t: number, dt: number): void; toggle(): void; flash(): void; readonly on: boolean }
@@ -33,6 +35,7 @@ export function createWindow(parent: Element, glowLayer: Element, glowUrl: strin
   const size = s.kind === 'round' ? (s.r ?? 4) : Math.max(s.w ?? 8, s.h ?? 8) / 2;
   const g = glow(glowLayer, glowUrl, size * 4.2);
   g.setAttribute('cx', f(s.x)); g.setAttribute('cy', f(s.y));
+  const pool = s.poolY !== undefined ? groundPool(glowLayer, glowUrl, { cx: f(s.x + 2), cy: f(s.poolY + 3), rx: f(size * 4 + 8), ry: f(3 + size * 0.35) }) : null;
   // 小さな窓でも押しやすいように透明な当たり判定を重ねる
   const hit = el('circle', { cx: s.x, cy: s.y, r: Math.max(6, size + 3), fill: 'transparent' }, parent);
 
@@ -49,6 +52,7 @@ export function createWindow(parent: Element, glowLayer: Element, glowUrl: strin
       const v = clamp(level * flick + boost * 0.6, 0, 1.4);
       lit.setAttribute('opacity', f(clamp(v, 0, 1)));
       g.setAttribute('opacity', f(clamp(v * 0.85, 0, 1)));
+      pool?.setAttribute('opacity', f(clamp(v * 0.75, 0, 1)));
     },
   };
   onTap(hit, () => api.toggle(), s.title ?? '窓の灯り');

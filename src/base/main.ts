@@ -4,11 +4,11 @@
 //  ?still   1 コマだけ描く
 import { el, inkDefs, run } from '../../lib/ink.ts';
 import { C } from '../theme/palette.ts';
-import { glowFill } from '../theme/light.ts';
+import { glowFill, setPoolLayer } from '../theme/light.ts';
 import { createSky } from '../stage/sky.ts';
 import { createLandscape } from '../stage/landscape.ts';
 import { rock, signpost, cable, footprints } from '../props/terrain.ts';
-import { lampPost, wires, crate } from '../props/details.ts';
+import { lampPost, wires, crate, groundShadow } from '../props/details.ts';
 import { createPostOffice } from '../props/postoffice.ts';
 import { createHouse } from '../props/house.ts';
 import { createWorkshop } from '../props/workshop.ts';
@@ -36,6 +36,14 @@ const shipL = el('g', {}, svg);
 const scene = el('g', { filter, transform: `translate(0 ${SHIFT})` }, svg);
 const backL = el('g', {}, scene);    // 遠くの山並み・別の基地・通信施設
 const groundL = el('g', {}, scene);  // 地面・丘・クレーター・岩石群・小道
+const poolL = el('g', { style: 'mix-blend-mode: multiply', 'pointer-events': 'none' }, scene); // 地面の光だまり（乗算）
+setPoolLayer(poolL, defs);
+// 地面の周辺減光: 灯りのともる基地のあたりは明るく、手前の隅ほど藍に沈む（絵として視線を基地へ集める）
+const vg = el('radialGradient', { id: 'ground-vignette', cx: 0.4, cy: 0.05, r: 1.0, gradientUnits: 'objectBoundingBox' }, defs);
+el('stop', { offset: '0%', 'stop-color': C.skyBottom, 'stop-opacity': 0 }, vg);
+el('stop', { offset: '62%', 'stop-color': C.skyBottom, 'stop-opacity': 0 }, vg);
+el('stop', { offset: '100%', 'stop-color': C.skyBottom, 'stop-opacity': 0.3 }, vg);
+el('rect', { x: -4, y: 206, width: W + 8, height: H - 202, fill: 'url(#ground-vignette)', 'pointer-events': 'none' }, scene);
 const farL = el('g', {}, scene);     // 天文台・灯台・電線
 const baseL = el('g', {}, scene);    // 郵便局・家・工房・街灯
 const actorsL = el('g', {}, scene);  // 住人・ローバー・ロボット・標識（足元の y で毎フレーム並べ替え）
@@ -49,6 +57,9 @@ const hintL = el('g', { 'pointer-events': 'none' }, svg);
 const sky = createSky(skyL, defs, { width: W, height: H, horizon: 205 + SHIFT, uid: 'base', earth: EARTH });
 const ships = createShips(shipL, skyGlowL, glowUrl, W);
 const land = createLandscape(backL, groundL, glowL, glowUrl, W, H);
+
+// --- 建物の足もとの影（地面の層。光は左上から、影は右へ）
+for (const [x0, x1, gy, reach] of [[34, 100, 284, 20], [118, 202, 282, 24], [222, 324, 286, 22], [596, 612, 232, 12], [398, 426, 185, 8]] as Array<[number, number, number, number]>) groundShadow(groundL, x0, x1, gy, reach);
 
 // --- 中景: 天文台、灯台、灯台へ続く電線
 const observatory = createObservatory(farL, glowL, glowUrl, 412, 185);

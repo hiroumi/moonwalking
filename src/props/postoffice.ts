@@ -9,7 +9,7 @@ import { onTap } from '../interaction/pointer.ts';
 import { SP, SD, line, solidShape, colourShape, label } from './kit.ts';
 import { createWindow, type LitWindow } from './window.ts';
 import { createDish, type Dish } from './dish.ts';
-import { ladder, gauge, pipe, bolts, slideDoor, type Door } from './details.ts';
+import { ladder, gauge, pipe, bolts, slideDoor, stairs, clockFace, patch, streak, dent, type Door } from './details.ts';
 
 export interface PostOffice { update(t: number, dt: number): void; windows: LitWindow[]; dish: Dish; door: Door; receive(): void }
 
@@ -39,7 +39,7 @@ export function createPostOffice(p: SVGGElement, air: SVGGElement, glowLayer: SV
   line(p, `M${x0 + 25} ${gy - 13} L${x0 + 31} ${gy - 13}`, SP * 1.2);
   line(p, `M${mx} ${eave - 4} Q${mx + 6} ${eave + 2} ${x0 + 4} ${eave + 1}`, SD);
   const windows = [
-    createWindow(p, glowLayer, glowUrl, { kind: 'round', x: x0 + 15, y: gy - 17, r: 5.4, seed: 7, title: '郵便局の丸窓' }),
+    createWindow(p, glowLayer, glowUrl, { kind: 'round', poolY: gy, x: x0 + 15, y: gy - 17, r: 5.4, seed: 7, title: '郵便局の丸窓' }),
   ];
   // 郵便ポスト（錆色）と旗
   const px = x1 + 9;
@@ -49,12 +49,28 @@ export function createPostOffice(p: SVGGElement, air: SVGGElement, glowLayer: SV
   const flagG = el('g', {}, p);
   line(flagG, `M${px + 4} ${gy - 9} L${px + 4} ${gy - 17}`, SP * 0.8);
   colourShape(flagG, `M${px + 4} ${gy - 17} L${px + 9} ${gy - 16} L${px + 4} ${gy - 14} Z`, C.lamp, SD * 1.4);
-  // 屋根の受信ランプ
-  const rx = x1 - 6;
-  line(p, `M${rx} ${eave - 2} L${rx} ${eave - 7}`, SD * 1.4);
-  const rLamp = el('circle', { cx: rx, cy: eave - 8, r: 1.4, fill: C.lamp, stroke: 'currentColor', 'stroke-width': SD }, p);
+  // 時計塔: 屋根の右に小さな塔、丸い時計、とんがり屋根の先に受信ランプ
+  const tx = x0 + 49;
+  solidShape(p, `M${tx - 5} ${eave - 3} L${tx - 5} ${eave - 21} L${tx + 5} ${eave - 21} L${tx + 5} ${eave - 3} Z`);
+  solidShape(p, `M${tx - 6.5} ${eave - 21} L${tx} ${eave - 30} L${tx + 6.5} ${eave - 21} Z`);
+  line(p, `M${tx - 3} ${eave - 23} L${tx - 1.4} ${eave - 25.6} M${tx - 5} ${eave - 7} L${tx + 5} ${eave - 7}`, SD);
+  const clock = clockFace(p, tx, eave - 14, 3.6);
+  const rx = tx;
+  line(p, `M${rx} ${eave - 30} L${rx} ${eave - 32.5}`, SD * 1.4);
+  const rLamp = el('circle', { cx: rx, cy: eave - 33.6, r: 1.3, fill: C.lamp, stroke: 'currentColor', 'stroke-width': SD }, p);
   const rGlow = glow(glowLayer, glowUrl, 8);
-  rGlow.setAttribute('cx', f(rx)); rGlow.setAttribute('cy', f(eave - 8));
+  rGlow.setAttribute('cx', f(rx)); rGlow.setAttribute('cy', f(eave - 33.6));
+  // 外階段と屋上の手すり（アンテナの点検用）
+  stairs(p, x0 - 19, gy, x0 - 1, eave + 1, 7);
+  const ry = (x: number) => { const u = (x - x0) / W; return eave - 22 * u * (1 - u); };
+  let rail = `M${x0 + 1} ${f(ry(x0 + 1) - 5)} L${x0 + 15} ${f(ry(x0 + 15) - 5)}`;
+  for (const x of [x0 + 1, x0 + 8, x0 + 15]) rail += ` M${x} ${f(ry(x))} L${x} ${f(ry(x) - 5)}`;
+  line(p, rail, SD);
+  // 年月の跡: 継ぎあて、錆の筋、へこみ
+  patch(p, x0 + 57, gy - 25, 7, 5, -4);
+  patch(p, x0 + 24, gy - 8, 5, 4, 3);
+  streak(p, x0 + 29, eave + 6.5, 6); streak(p, x0 + 47, eave + 6.5, 4); streak(p, x0 + 4, gy - 6, 4);
+  dent(p, x0 + 62, gy - 9);
 
   const dish = createDish(dishG, svg, mx, eave - 30, 14);
 
@@ -87,6 +103,7 @@ export function createPostOffice(p: SVGGElement, air: SVGGElement, glowLayer: SV
       for (const w of windows) w.update(t, dt);
       door.update(t, dt);
       g1.update(t);
+      clock.update(t);
       if (phase === 'idle' && t > next) receive();
       let lamp = 0.35 + 0.15 * Math.sin(t * 0.9);
       if (phase === 'turn') { lamp = 0.6 + 0.4 * Math.sin(t * 8); if (t - pt0 > 2.6) { phase = 'fly'; pt0 = t; } }

@@ -15,7 +15,7 @@ export function createObservatory(p: SVGGElement, skyGlow: SVGGElement, glowUrl:
   const scope = el('path', { fill: '#fdfdfc', class: 'pp', stroke: 'currentColor', 'stroke-width': SP * 0.9, 'stroke-linejoin': 'round' }, p);
   solidShape(p, `M${x - R} ${gy} L${x - R} ${base} L${x + R} ${base} L${x + R} ${gy} Z`);
   line(p, `M${x - R} ${gy - 4} L${x + R} ${gy - 4}`, SD);
-  const windows = [createWindow(p, skyGlow, glowUrl, { kind: 'rect', x: x - 6, y: gy - 6.5, w: 4.4, h: 4, seed: 11, title: '天文台の窓' })];
+  const windows = [createWindow(p, skyGlow, glowUrl, { kind: 'rect', poolY: gy, x: x - 6, y: gy - 6.5, w: 4.4, h: 4, seed: 11, title: '天文台の窓' })];
   solidShape(p, `M${x - R - 1} ${base} A${R + 1} ${R} 0 0 1 ${x + R + 1} ${base} Z`);
   const slit = el('path', { fill: C.visor, stroke: 'currentColor', 'stroke-width': SD }, p);
   const ribs = line(p, '', SD);

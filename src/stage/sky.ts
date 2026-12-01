@@ -18,12 +18,51 @@ export function createSky(layer: SVGGElement, defs: SVGDefsElement, o: SkyOption
   el('stop', { offset: '100%', 'stop-color': C.skyBottom }, grad);
   const skyRect = el('rect', { x: 0, y: 0, width: W, height: H, fill: `url(#${uid}-sky)` }, layer);
 
-  const stars: Array<{ s: SVGCircleElement; base: number; w: number; ph: number }> = [];
-  while (stars.length < 70) {
+  // 淡い天の川: 左下の地平線から右上へ、ぼかした光の帯と、細かな星の粒
+  const bandAt = (x: number) => 250 - 0.32 * (x + 40);
+  const blur = el('filter', { id: `${uid}-mw`, x: '-20%', y: '-50%', width: '140%', height: '200%' }, defs);
+  el('feGaussianBlur', { stdDeviation: 9 }, blur);
+  const mwGrad = glowFill(defs, `${uid}-mwg`, '#d8dbf2', 0.5);
+  const mw = el('g', { filter: `url(#${uid}-mw)`, opacity: 0.55, 'pointer-events': 'none' }, layer);
+  const ang = (Math.atan(-0.32) * 180) / Math.PI;
+  for (let i = 0; i < 9; i++) {
+    const x = -20 + i * 105 + rnd(-20, 20), y = bandAt(x) + rnd(-8, 8);
+    el('ellipse', { cx: f(x), cy: f(y), rx: f(rnd(70, 110)), ry: f(rnd(16, 30)), fill: mwGrad, transform: `rotate(${f(ang)} ${f(x)} ${f(y)})` }, mw);
+  }
+  // 暗い筋（星間の塵）をかすかに
+  for (let i = 0; i < 4; i++) {
+    const x = 120 + i * 170 + rnd(-30, 30), y = bandAt(x) + rnd(-3, 6);
+    el('ellipse', { cx: f(x), cy: f(y), rx: f(rnd(40, 70)), ry: f(rnd(3, 6)), fill: C.skyTop, opacity: 0.5, transform: `rotate(${f(ang + rnd(-4, 4))} ${f(x)} ${f(y)})` }, mw);
+  }
+  const gauss = () => (rnd() + rnd() + rnd() - 1.5) / 1.5;
+  let dust = '';
+  for (let i = 0; i < 420; i++) {
+    const x = rnd(-10, W + 10), y = bandAt(x) + gauss() * 34;
+    if (y > Y - 6 || y < 0 || Math.hypot(x - E.x, y - E.y) < E.r * 1.3) continue;
+    dust += `M${f(x)} ${f(y)}h0.01`;
+  }
+  el('path', { d: dust, fill: 'none', stroke: C.star, 'stroke-width': 0.55, 'stroke-linecap': 'round', opacity: 0.45, 'pointer-events': 'none' }, layer);
+
+  // 星: 大小と密度に変化をつける。大きい星だけ瞬かせ、いくつかは十字に光らせる
+  const stars: Array<{ s: SVGElement; base: number; w: number; ph: number }> = [];
+  let tiny = '';
+  for (let i = 0; i < 160; i++) {
+    const x = rnd(3, W - 3), y = rnd(4, Y - 8) * (rnd() < 0.3 ? rnd(0.3, 1) : 1);
+    if (Math.hypot(x - E.x, y - E.y) < E.r * 1.6) continue;
+    tiny += `M${f(x)} ${f(y)}h0.01`;
+  }
+  el('path', { d: tiny, fill: 'none', stroke: C.star, 'stroke-width': 0.7, 'stroke-linecap': 'round', opacity: 0.6, 'pointer-events': 'none' }, layer);
+  while (stars.length < 46) {
     const x = rnd(3, W - 3), y = rnd(4, Y - 10);
     if (Math.hypot(x - E.x, y - E.y) < E.r * 2.4) continue;
-    const r = rnd() < 0.12 ? rnd(0.8, 1.15) : rnd(0.3, 0.65);
-    stars.push({ s: el('circle', { cx: f(x), cy: f(y), r: f(r), fill: C.star, 'pointer-events': 'none' }, layer), base: rnd(0.4, 0.95), w: rnd(0.5, 1.7), ph: rnd(0, 6.28) });
+    const r = rnd() < 0.2 ? rnd(0.85, 1.25) : rnd(0.45, 0.8);
+    stars.push({ s: el('circle', { cx: f(x), cy: f(y), r: f(r), fill: C.star, 'pointer-events': 'none' }, layer), base: rnd(0.5, 1), w: rnd(0.5, 1.7), ph: rnd(0, 6.28) });
+  }
+  for (const [x, y, L] of [[118, 58, 4.2], [312, 30, 3.4], [468, 92, 3], [586, 22, 3.8], [770, 150, 3.2], [36, 150, 2.8], [232, 128, 2.6]] as Array<[number, number, number]>) {
+    const g = el('g', { 'pointer-events': 'none' }, layer);
+    el('path', { d: `M${x - L} ${y} L${x + L} ${y} M${x} ${y - L} L${x} ${y + L} M${x - L * 0.35} ${y - L * 0.35} L${x + L * 0.35} ${y + L * 0.35} M${x - L * 0.35} ${y + L * 0.35} L${x + L * 0.35} ${y - L * 0.35}`, stroke: C.star, 'stroke-width': 0.45, 'stroke-linecap': 'round', fill: 'none' }, g);
+    el('circle', { cx: x, cy: y, r: 0.9, fill: C.star }, g);
+    stars.push({ s: g, base: 0.85, w: rnd(0.4, 1.1), ph: rnd(0, 6.28) });
   }
 
   // 地球: 青い海、ゆっくり回る大陸、白い雲。左上から光が当たり、右側は夜。

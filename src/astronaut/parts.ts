@@ -28,7 +28,9 @@ export interface Scaffold {
 
 export function scaffold(parent: SVGGElement, label: string): Scaffold {
   const g = el('g', { class: 'astronaut', role: 'button', 'aria-label': label, style: 'cursor:pointer' }, parent);
-  const shadow = el('ellipse', { cx: 40, cy: 120.4, rx: 15, ry: 2.2, fill: C.shadow }, g);
+  // 足もとの影: 光は左上から。右へ少しずれた淡い影と、足もとの濃い接地影
+  const shadow = el('ellipse', { cx: 44, cy: 120.6, rx: 15, ry: 2, fill: C.shadow, opacity: 0.55 }, g);
+  const contact = el('ellipse', { cx: 41, cy: 120.3, rx: 9, ry: 1.1, fill: C.shadow }, g);
   const back = el('g', {}, g), legs = el('g', {}, g), front = el('g', {}, g);
   el('rect', { x: 10, y: 6, width: 62, height: 118, fill: 'transparent', 'pointer-events': 'all' }, g);
   return {
@@ -39,7 +41,8 @@ export function scaffold(parent: SVGGElement, label: string): Scaffold {
     },
     setShadow(lift, rx) {
       const k = Math.max(0.45, 1 - lift / 22);
-      shadow.setAttribute('rx', f(rx * k)); shadow.setAttribute('opacity', f(0.75 * k));
+      shadow.setAttribute('rx', f(rx * 1.15 * k)); shadow.setAttribute('opacity', f(0.5 * k));
+      contact.setAttribute('rx', f(rx * 0.6 * k)); contact.setAttribute('opacity', f(lift > 0.5 ? 0.3 * k : 0.85));
     },
   };
 }

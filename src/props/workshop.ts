@@ -3,11 +3,12 @@
 import { el, f } from '../../lib/ink.ts';
 import { seeded } from '../../lib/motion.ts';
 import { C } from '../theme/palette.ts';
-import { glow } from '../theme/light.ts';
+import { glow, pool as groundPool } from '../theme/light.ts';
 import { onTap } from '../interaction/pointer.ts';
 import { SP, SD, line, solidShape, colourShape, label } from './kit.ts';
 import { createWindow, type LitWindow } from './window.ts';
-import { ladder, gauge, pipe, bolts, tank, crate } from './details.ts';
+import { ladder, gauge, pipe, bolts, tank, crate, gear, patch, streak, dent } from './details.ts';
+import { pendulum } from '../../lib/motion.ts';
 
 export interface Workshop { update(t: number, dt: number): void; windows: LitWindow[]; door: [number, number] }
 
@@ -44,13 +45,15 @@ export function createWorkshop(p: SVGGElement, glowLayer: SVGGElement, glowUrl: 
   // 看板: 歯車と「修理」
   solidShape(p, `M${x0 + 34} ${dTop - 15} L${x0 + 58} ${dTop - 15} L${x0 + 58} ${dTop - 7} L${x0 + 34} ${dTop - 7} Z`);
   label(p, x0 + 49.5, dTop - 9.2, '修理', 5);
-  el('circle', { cx: x0 + 38.6, cy: dTop - 11, r: 2.2, fill: 'none', stroke: 'currentColor', 'stroke-width': SD * 1.6, 'stroke-dasharray': '1 0.8' }, p);
+  const sgGear = gear(p, x0 + 38.6, dTop - 11, 2.7, 8);
   const doorGlow = glow(glowLayer, glowUrl, 30);
   doorGlow.setAttribute('cx', f((dx0 + dx1) / 2)); doorGlow.setAttribute('cy', f(gy - 12));
+  // 開いたシャッターから地面へこぼれる光
+  const spill = groundPool(glowLayer, glowUrl, { d: `M${dx0} ${gy} L${dx1} ${gy} L${dx1 + 22} ${gy + 14} L${dx0 - 22} ${gy + 14} Z` });
 
   const windows = [
-    createWindow(p, glowLayer, glowUrl, { kind: 'rect', x: x0 + 15, y: gy - 24, w: 10, h: 8, seed: 5, title: '工房の窓' }),
-    createWindow(p, glowLayer, glowUrl, { kind: 'rect', x: x1 - 15, y: gy - 24, w: 10, h: 8, seed: 6, on: false, title: '工房の窓' }),
+    createWindow(p, glowLayer, glowUrl, { kind: 'rect', poolY: gy, x: x0 + 15, y: gy - 24, w: 10, h: 8, seed: 5, title: '工房の窓' }),
+    createWindow(p, glowLayer, glowUrl, { kind: 'rect', poolY: gy, x: x1 - 15, y: gy - 24, w: 10, h: 8, seed: 6, on: false, title: '工房の窓' }),
   ];
 
   // ハシゴ（左の壁から屋根へ）、煙突へ続く配管、計器盤、ボンベ、積んだ木箱
@@ -63,6 +66,20 @@ export function createWorkshop(p: SVGGElement, glowLayer: SVGGElement, glowUrl: 
   tank(p, x1 + 22, gy, 4.2, 13);
   tank(p, x1 + 27, gy, 4.2, 11);
   crate(p, x1 + 10.5, gy - 10, 9, 6, '#e2d3b4');
+  // 屋根の小さなクレーン: 柱、腕、鎖の先のフック（ゆっくり揺れる）
+  const kx = x0 + 18, ky = arcY(kx);
+  line(p, `M${kx} ${ky} L${kx} ${ky - 16} L${x0 - 12} ${ky - 13} M${kx} ${ky - 9} L${kx - 8} ${ky - 15.2} M${kx} ${ky - 16} L${kx + 4} ${ky - 16}`, SP * 0.85);
+  solidShape(p, `M${kx + 2} ${ky - 18} L${kx + 6} ${ky - 18} L${kx + 6} ${ky - 14} L${kx + 2} ${ky - 14} Z`, SD * 1.2);
+  const hookTop: [number, number] = [x0 - 9, ky - 13.3];
+  const chain = line(p, '', SD);
+  const hook = el('path', { fill: 'none', stroke: 'currentColor', 'stroke-width': SP * 0.8, 'stroke-linecap': 'round' }, p);
+  const sway = pendulum(4, 0.25, 0.08);
+  // 年月の跡
+  patch(p, x0 + 22, gy - 33, 7, 5, 4);
+  patch(p, x0 + 88, gy - 30, 5, 4, -6);
+  streak(p, cx - 1.6, top - 1, 9); streak(p, x0 + 66, gy - 15, 5); streak(p, x0 + 12, gy - 18, 6);
+  dent(p, x0 + 70, gy - 33);
+  line(p, `M${cx - 3.2} ${top - 12} q1.6 2 3.2 0 q1.6 -2 3.2 0`, SD).setAttribute('opacity', '0.7');
   // 外の木箱と立てかけたタイヤ
   colourShape(p, `M${x1 + 4} ${gy} L${x1 + 4} ${gy - 10} L${x1 + 17} ${gy - 10} L${x1 + 17} ${gy} Z`, '#d8c7a6');
   line(p, `M${x1 + 4} ${gy - 10} L${x1 + 17} ${gy} M${x1 + 4} ${gy - 5} L${x1 + 17} ${gy - 5}`, SD);
@@ -86,11 +103,17 @@ export function createWorkshop(p: SVGGElement, glowLayer: SVGGElement, glowUrl: 
       now = t;
       for (const w of windows) w.update(t, dt);
       for (const g of gs) g.update(t);
+      sgGear.update(t);
+      const sa = sway.step(Math.sin(t * 0.31) * 0.02, dt);
+      const hb: [number, number] = [hookTop[0] + Math.sin(sa) * 11, hookTop[1] + Math.cos(sa) * 11];
+      chain.setAttribute('d', `M${f(hookTop[0])} ${f(hookTop[1])} L${f(hb[0])} ${f(hb[1])}`);
+      hook.setAttribute('d', `M${f(hb[0])} ${f(hb[1])} l0 1.6 q0 2 1.8 1.6 q1 -0.4 0.6 -1.4`);
       led.setAttribute('opacity', (t % 2.2) < 1.1 ? '1' : '0.25');
       spark = Math.max(0, spark - dt * 1.2);
       const flick = 0.85 + 0.06 * Math.sin(t * 1.3) + 0.15 * spark * Math.abs(Math.sin(t * 25));
       inner.setAttribute('opacity', f(flick));
       doorGlow.setAttribute('opacity', f(0.7 * flick));
+      spill.setAttribute('opacity', f(0.95 * flick));
       const iv = t < burstUntil ? 0.35 : interval;
       if (t - last > iv) {
         last = t;

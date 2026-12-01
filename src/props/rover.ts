@@ -5,7 +5,7 @@
 import { el, f } from '../../lib/ink.ts';
 import { spring, pendulum, clamp } from '../../lib/motion.ts';
 import { C } from '../theme/palette.ts';
-import { glow } from '../theme/light.ts';
+import { glow, pool as groundPool } from '../theme/light.ts';
 import { onTap } from '../interaction/pointer.ts';
 import { SP, SD, line, solidShape, colourShape } from './kit.ts';
 
@@ -64,6 +64,7 @@ export function createRover(p: SVGGElement, glowLayer: SVGGElement, defs: SVGDef
   el('stop', { offset: '100%', 'stop-color': C.lamp, 'stop-opacity': 0 }, lg);
   const cone = el('path', { fill: 'url(#rover-beam)', opacity: 0, 'pointer-events': 'none' }, glowLayer);
   const hGlow = glow(glowLayer, glowUrl, 9);
+  const hPool = groundPool(glowLayer, glowUrl, { rx: 34, ry: 4.5, opacity: 0 });
 
   let x = x0, v = 0, goal: number | null = null, then: (() => void) | undefined, roll = 0, lights = 0, stopUntil = -1, now = 0;
   const bounce = spring(40, 5), whipP = pendulum(14, 1.2);
@@ -130,6 +131,7 @@ export function createRover(p: SVGGElement, glowLayer: SVGGElement, defs: SVGDef
       cone.setAttribute('opacity', f(lights * 0.9));
       hGlow.setAttribute('cx', f(hx)); hGlow.setAttribute('cy', f(hy));
       hGlow.setAttribute('opacity', f(lights));
+      hPool.setAttribute('cx', f(hx + 40)); hPool.setAttribute('cy', f(gy + 1)); hPool.setAttribute('opacity', f(lights * 0.8));
     },
   };
 }

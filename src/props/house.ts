@@ -4,7 +4,7 @@ import { C } from '../theme/palette.ts';
 import { glow } from '../theme/light.ts';
 import { SP, SD, line, solidShape, colourShape, ellipsePts, poly } from './kit.ts';
 import { createWindow, type LitWindow } from './window.ts';
-import { ladder, gauge, solarPanel, pipe, bolts, slideDoor, type Door } from './details.ts';
+import { ladder, gauge, solarPanel, pipe, bolts, slideDoor, patch, streak, dent, yagi, type Door } from './details.ts';
 import { label } from './kit.ts';
 
 export interface House { update(t: number, dt: number): void; windows: LitWindow[]; door: Door; silhouette(): void }
@@ -14,7 +14,16 @@ export function createHouse(p: SVGGElement, glowLayer: SVGGElement, glowUrl: str
   // 屋根の換気ドームと細いアンテナ
   line(p, `M${cx + 6} ${base - Hd + 2} L${cx + 9} ${base - Hd - 16}`, SP * 0.7);
   const tip = el('circle', { cx: cx + 9, cy: base - Hd - 17, r: 1.2, fill: C.lamp, stroke: 'currentColor', 'stroke-width': SD }, p);
-  solidShape(p, `M${cx - 9} ${base - Hd + 3} Q${cx - 2} ${base - Hd - 6} ${cx + 5} ${base - Hd + 3}Z`);
+  // 展望室: 屋根のてっぺんのガラスの丸屋根。中に小さな望遠鏡と、あたたかい灯り
+  const vx = cx - 4, vy = base - Hd + 1;
+  solidShape(p, `M${vx - 9} ${vy + 2} L${vx + 9} ${vy + 2} L${vx + 8} ${vy - 1.5} L${vx - 8} ${vy - 1.5} Z`);
+  const vLit = el('path', { d: `M${vx - 7.5} ${vy - 1.5} A7.5 7.5 0 0 1 ${vx + 7.5} ${vy - 1.5} Z`, fill: C.lamp, opacity: 0.55 }, p);
+  line(p, `M${vx - 3} ${vy - 1.5} L${vx - 1} ${vy - 4} M${vx - 1.6} ${vy - 2.6} L${vx + 3.4} ${vy - 6.4}`, SD * 1.3);
+  el('path', { d: `M${vx - 7.5} ${vy - 1.5} A7.5 7.5 0 0 1 ${vx + 7.5} ${vy - 1.5} Z`, fill: C.glass, 'fill-opacity': 0.12, stroke: 'currentColor', 'stroke-width': SP }, p);
+  line(p, `M${vx} ${vy - 9} L${vx} ${vy - 1.5} M${vx - 7.5} ${vy - 1.5} Q${vx - 6} ${vy - 6} ${vx} ${vy - 9}`, SD * 0.7);
+  el('path', { d: `M${vx - 5} ${vy - 4} Q${vx - 4} ${vy - 7} ${vx - 1.5} ${vy - 8}`, fill: 'none', stroke: C.paper, 'stroke-width': 0.6, 'stroke-linecap': 'round' }, p);
+  const vGlow = glow(glowLayer, glowUrl, 14);
+  vGlow.setAttribute('cx', f(vx)); vGlow.setAttribute('cy', f(vy - 3));
 
   // ドームの奥の太陽電池板（縁から少しのぞく）
   solarPanel(p, cx - 28, base - 22, 16, 8);
@@ -41,9 +50,9 @@ export function createHouse(p: SVGGElement, glowLayer: SVGGElement, glowUrl: str
   porchGlow.setAttribute('cx', f(cx - 23)); porchGlow.setAttribute('cy', f(gy - 22));
 
   const windows = [
-    createWindow(p, glowLayer, glowUrl, { kind: 'round', x: cx + 3, y: base - 18, r: 5.6, seed: 2, title: '丸い窓' }),
-    createWindow(p, glowLayer, glowUrl, { kind: 'round', x: cx + 24, y: base - 12, r: 4.8, seed: 3, on: false, title: '丸い窓' }),
-    createWindow(p, glowLayer, glowUrl, { kind: 'round', x: cx - 6, y: base - 32, r: 3, seed: 4, title: '天窓' }),
+    createWindow(p, glowLayer, glowUrl, { kind: 'round', poolY: gy, x: cx + 3, y: base - 18, r: 5.6, seed: 2, title: '丸い窓' }),
+    createWindow(p, glowLayer, glowUrl, { kind: 'round', poolY: gy, x: cx + 24, y: base - 12, r: 4.8, seed: 3, on: false, title: '丸い窓' }),
+    createWindow(p, glowLayer, glowUrl, { kind: 'round', poolY: gy, x: cx - 6, y: base - 32, r: 3, seed: 4, title: '天窓' }),
   ];
 
   // 窓の中を、ときどき誰かが横切る（大きな丸窓）
@@ -58,6 +67,16 @@ export function createHouse(p: SVGGElement, glowLayer: SVGGElement, glowUrl: str
   const g1 = gauge(p, cx + 15, base - 5.2, 2);
   pipe(p, [[cx + R + 1, gy - 3], [cx + R + 3.5, gy - 3]], 1.8);
   bolts(p, cx - 12, base - 31, cx + 4, base - 34, 4, 0.4);
+  // 小さな八木アンテナ、吊りランタン、年月の跡
+  yagi(p, cx + 21, base - 30.5, 9);
+  line(p, `M${cx - 11} ${gy - 21} L${cx - 8} ${gy - 21} L${cx - 8} ${gy - 18.5}`, SD);
+  solidShape(p, `M${cx - 9.4} ${gy - 18.5} L${cx - 6.6} ${gy - 18.5} L${cx - 6.9} ${gy - 15} L${cx - 9.1} ${gy - 15} Z`, SD);
+  const hang = el('rect', { x: cx - 8.9, y: gy - 18, width: 1.8, height: 2.5, fill: C.lamp }, p);
+  const hangGlow = glow(glowLayer, glowUrl, 8); hangGlow.setAttribute('cx', f(cx - 8)); hangGlow.setAttribute('cy', f(gy - 16.5));
+  patch(p, cx - 19, base - 22, 6, 4.4, 10);
+  patch(p, cx + 13, base - 26, 5, 4, -8);
+  streak(p, vx + 7, vy + 2, 7); streak(p, cx + 30, base - 1, 3);
+  dent(p, cx - 4, base - 9);
   // ガラス玉の温室（小さな芽）
   const gx = cx + R + 9;
   solidShape(p, `M${gx - 7} ${gy} L${gx + 7} ${gy} L${gx + 6} ${gy - 2.6} L${gx - 6} ${gy - 2.6} Z`);
@@ -72,6 +91,9 @@ export function createHouse(p: SVGGElement, glowLayer: SVGGElement, glowUrl: str
       for (const w of windows) w.update(t, dt);
       door.update(t, dt);
       g1.update(t);
+      const vk = 0.5 + 0.08 * Math.sin(t * 0.7);
+      vLit.setAttribute('opacity', f(vk)); vGlow.setAttribute('opacity', f(vk * 1.1));
+      hang.setAttribute('opacity', f(0.85 + 0.15 * Math.sin(t * 2.6))); hangGlow.setAttribute('opacity', f(0.7 + 0.1 * Math.sin(t * 2.6)));
       if (silT >= 0) {
         silT += dt;
         const u = silT / 6;
