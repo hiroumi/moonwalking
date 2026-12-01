@@ -6,6 +6,7 @@ import { seeded, ease, spring } from '../../lib/motion.ts';
 import { C } from '../theme/palette.ts';
 import { glow } from '../theme/light.ts';
 import { onTap } from '../interaction/pointer.ts';
+import { merge } from '../interaction/actions.ts';
 import { SP, SD, line, solidShape, colourShape, label } from './kit.ts';
 import { createWindow, type LitWindow } from './window.ts';
 import { createDish, type Dish } from './dish.ts';
@@ -103,7 +104,7 @@ export function createPostOffice(p: SVGGElement, air: SVGGElement, glowLayer: SV
     return [v * v * a[0] + 2 * v * u * c[0] + u * u * b[0], v * v * a[1] + 2 * v * u * c[1] + u * u * b[1]];
   };
 
-  return Object.assign(api, {
+  return merge(api, {
     windows, dish, receive, door,
     get receiving() { return phase !== 'idle'; },
     update(t: number, dt: number) {

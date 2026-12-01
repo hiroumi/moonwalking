@@ -5,6 +5,7 @@ import { seeded } from '../../lib/motion.ts';
 import { C } from '../theme/palette.ts';
 import { glow, pool as groundPool } from '../theme/light.ts';
 import { onTap } from '../interaction/pointer.ts';
+import { merge } from '../interaction/actions.ts';
 import { SP, SD, line, solidShape, colourShape, label } from './kit.ts';
 import { createWindow, type LitWindow } from './window.ts';
 import { ladder, gauge, pipe, bolts, tank, crate, gear, patch, streak, dent } from './details.ts';
@@ -123,7 +124,7 @@ export function createWorkshop(p: SVGGElement, glowLayer: SVGGElement, glowUrl: 
   let last = 0;
 
   const benchX = dx0 + 23, benchY = gy - 9;
-  return Object.assign(api, {
+  return merge(api, {
     windows,
     door: [(dx0 + dx1) / 2, gy] as [number, number],
     get busy() { return shutT >= 0 || machT >= 0 || t0Busy(); },

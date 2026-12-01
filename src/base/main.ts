@@ -133,6 +133,11 @@ rock(frontL, 764, 377, 10, 4, 6);
 rock(frontL, 604, 362, 8, 3, 7);
 rock(frontL, 250, 392, 9, 3, 10);
 
+// シーンの時間で動くタイマー（?debug でも __step に合わせて進む）
+const timers: Array<{ at: number; fn: () => void }> = [];
+let sceneT = 0;
+const setTimeout0 = (fn: () => void, sec: number) => { timers.push({ at: sceneT + sec, fn }); };
+
 // --- v5: クリックで起こるアクション（建物）
 const act = (name: string, a: Actor, picker: Picker, tapHook: (fn: () => void) => void) => {
   register(name, a);
@@ -149,6 +154,24 @@ act('observatory', { actions: ['observe', 'spin', 'track'], perform: (n) => obse
 observatory.onTrack = () => sky.shoot();
 act('lighthouse', { actions: ['hello', 'colors', 'morse'], perform: (n) => lighthouse.perform(n) },
   new Picker(['hello', 'colors', 'morse']), (fn) => { lighthouse.onTap = fn; });
+
+act('rover', { actions: ['stop', 'blink', 'horn', 'reverse', 'roof'], perform: (n) => rover.perform(n) },
+  new Picker(['stop', 'blink', 'horn', 'reverse', 'roof']), (fn) => { rover.onTap = fn; });
+act('robot', { actions: ['hop', 'spin', 'dance', 'antenna'], perform: (n) => robot.perform(n) },
+  new Picker(['hop', 'spin', 'dance', 'antenna']), (fn) => { robot.onTap = fn; });
+
+// --- v5: 周りの連動
+// ローバーが停まると、整備士が近づいて点検する
+rover.onHalt = () => {
+  const m = residents.all[1];
+  if (!m.acting) m.request({ x: rover.x + 44, face: -1, stay: 6, task: 'inspect' });
+};
+
+// ロケットが打ち上がる（降りてくる）と、住人たちが立ち止まって発射場の空を見上げる
+pad.onPhase = (ph) => {
+  if (ph !== 'ignite' && ph !== 'descent') return;
+  residents.all.forEach((r, i) => setTimeout0(() => r.react('skyward', 700, ph === 'ignite' ? 9 : 8), 0.4 + i * 0.7));
+};
 
 const director = createDirector({
   rover, robot, post, house, residents: residents.all,
@@ -169,6 +192,8 @@ exposeDebug();
 
 run((t, dt) => {
   setClock(t);
+  sceneT = t;
+  for (let i = timers.length - 1; i >= 0; i--) if (t >= timers[i].at) { const f0 = timers[i].fn; timers.splice(i, 1); f0(); }
   sky.update(t, dt);
   andromeda.update(t);
   railway.update(t, dt);

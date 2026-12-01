@@ -80,3 +80,8 @@ export function exposeDebug(): void {
   };
   window.__actions = () => Object.fromEntries([...registry].map(([k, a]) => [k, { actions: a.actions, hidden: a.hidden ?? [] }]));
 }
+
+/** a に b のプロパティを足す（getter は getter のまま。Object.assign だと値に固まってしまうため）。 */
+export function merge<A extends object, B extends object>(a: A, b: B): A & B {
+  return Object.defineProperties(a, Object.getOwnPropertyDescriptors(b)) as A & B;
+}

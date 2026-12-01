@@ -14,7 +14,7 @@ import { onTap } from '../interaction/pointer.ts';
 import { SP, SD, line, solidShape, colourShape, label } from './kit.ts';
 import { bolts, patch, streak } from './details.ts';
 
-export interface LaunchPad { update(t: number, dt: number): void; start(): boolean; readonly busy: boolean; readonly docked: boolean }
+export interface LaunchPad { update(t: number, dt: number): void; start(): boolean; readonly busy: boolean; readonly docked: boolean; /** 段階が変わったとき（v5: 周りの住人が空を見上げる）。 */ onPhase?: (phase: string) => void }
 
 type Phase = 'docked' | 'count' | 'ignite' | 'ascent' | 'away' | 'descent' | 'settle';
 const COUNT = 10, IGNITE = 2.6, ASCENT = 36, DESCENT = 32, RISE = 420, S = 0.92;
@@ -103,8 +103,9 @@ export function createLaunchPad(p: SVGGElement, glowLayer: SVGGElement, glowUrl:
 
   let phase: Phase = 'docked', pt = 0, now = 0, lastPuff = 0;
   const bounce = spring(30, 3.2);
-  const set = (ph: Phase) => { phase = ph; pt = now; };
+  const set = (ph: Phase) => { phase = ph; pt = now; api.onPhase?.(ph); };
   const api: LaunchPad = {
+    onPhase: undefined,
     get busy() { return phase !== 'docked' && phase !== 'away'; },
     get docked() { return phase === 'docked'; },
     start() {

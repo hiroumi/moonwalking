@@ -7,6 +7,7 @@ import { spring, pendulum, clamp } from '../../lib/motion.ts';
 import { C } from '../theme/palette.ts';
 import { glow, pool as groundPool } from '../theme/light.ts';
 import { onTap } from '../interaction/pointer.ts';
+import { merge } from '../interaction/actions.ts';
 import { SP, SD, line, solidShape, colourShape } from './kit.ts';
 
 export interface Rover {
@@ -17,6 +18,12 @@ export interface Rover {
   readonly heading: number | null;
   driveTo(x: number, then?: () => void): void;
   cargo(on: boolean): void;
+  /** v5: 'stop'（停車してライト）/ 'blink'（ライトの点滅）/ 'horn'（クラクション）/ 'reverse'（少しバックしてまた戻る）/ 'roof'（屋根を開け閉め）。 */
+  perform(name: string): boolean;
+  readonly busy: boolean;
+  onTap: () => void;
+  /** 停車したとき（クリックで止めたとき）に呼ばれる。 */
+  onHalt?: () => void;
 }
 
 const WR = 6.6;
@@ -32,10 +39,13 @@ export function createRover(p: SVGGElement, glowLayer: SVGGElement, defs: SVGDef
   // 後ろのアンテナ（振り子で揺れる）
   const whip = line(body, '', SD * 1.4);
   const whipTip = el('circle', { r: 1.1, fill: C.lamp, stroke: 'currentColor', 'stroke-width': SD }, body);
-  // 風防（ガラス）と座席、ハンドル
-  el('path', { d: 'M-12 -20 Q-10 -33 3 -33 Q13 -33 15 -21 Z', fill: C.glass, 'fill-opacity': 0.2, stroke: 'currentColor', 'stroke-width': SP }, body);
+  // 風防（ガラス）と座席、ハンドル。ガラスの屋根は後ろの付け根で折りたためる（v5）
   line(body, 'M-7 -20 L-7 -27 Q-7 -29 -4 -29 M7 -24 L10 -28', SD * 1.4);
-  el('path', { d: 'M-9 -29 Q-8 -31 -5 -31.6', fill: 'none', stroke: C.paper, 'stroke-width': 0.7, 'stroke-linecap': 'round' }, body);
+  const roofG = el('g', {}, body);
+  el('path', { d: 'M-12 -20 Q-10 -33 3 -33 Q13 -33 15 -21 Z', fill: C.glass, 'fill-opacity': 0.2, stroke: 'currentColor', 'stroke-width': SP }, roofG);
+  el('path', { d: 'M-9 -29 Q-8 -31 -5 -31.6', fill: 'none', stroke: C.paper, 'stroke-width': 0.7, 'stroke-linecap': 'round' }, roofG);
+  // クラクションの「音」（前へ広がる小さな弧）
+  const honk = line(g, '', SD * 1.2);
   // 車体: 長いボンネット、丸いトランク（錆色）
   colourShape(body, 'M-35 -11 Q-37 -19 -29 -20.5 L-12 -21 Q-3 -22.6 15 -21.4 L28 -19.6 Q37 -18 37 -11 L36 -7.5 L-34 -7.5 Z', C.rust);
   // フェンダーのふくらみ
@@ -69,17 +79,48 @@ export function createRover(p: SVGGElement, glowLayer: SVGGElement, defs: SVGDef
   let x = x0, v = 0, goal: number | null = null, then: (() => void) | undefined, roll = 0, lights = 0, stopUntil = -1, now = 0;
   const bounce = spring(40, 5), whipP = pendulum(14, 1.2);
   const hit = el('rect', { x: -40, y: -36, width: 80, height: 38, fill: 'transparent' }, g);
-  onTap(hit, () => { stopUntil = now + 5.5; }, '月面ローバー（クリックで停車してライト点灯）');
+  let actName = '', actT = -1, ox = 0;
+  const roof = spring(10, 4.5);
+  const api = {
+    onTap: () => { stopUntil = now + 5.5; },
+    onHalt: undefined as (() => void) | undefined,
+    get busy() { return actT >= 0; },
+    perform(name: string): boolean {
+      if (actT >= 0) return false;
+      if (!['stop', 'blink', 'horn', 'reverse', 'roof'].includes(name)) return false;
+      actName = name; actT = 0;
+      if (name === 'stop') { stopUntil = now + 5.5; api.onHalt?.(); }
+      if (name === 'horn') stopUntil = Math.max(stopUntil, now + 3.2);
+      if (name === 'reverse') stopUntil = Math.max(stopUntil, now + 7.5);
+      if (name === 'roof') stopUntil = Math.max(stopUntil, now + 6.5);
+      return true;
+    },
+  };
+  onTap(hit, () => api.onTap(), '月面ローバー');
 
-  return {
+  const R: Rover = merge(api, {
     get x() { return x; },
     get parked() { return goal === null && Math.abs(v) < 0.05; },
     get heading() { return goal; },
-    driveTo(gx, cb) { goal = gx; then = cb; },
-    cargo(on) { load.setAttribute('opacity', on ? '1' : '0'); },
-    update(t, dt) {
+    driveTo(gx: number, cb?: () => void) { goal = gx; then = cb; },
+    cargo(on: boolean) { load.setAttribute('opacity', on ? '1' : '0'); },
+    update(t: number, dt: number) {
       now = t;
       const stopped = t < stopUntil;
+      // --- v5 のアクション
+      let blinkK = -1, honkK = 0, roofK = 0, prevOx = ox;
+      if (actT >= 0) {
+        actT += dt;
+        const e = actT;
+        const LEN: Record<string, number> = { stop: 5.5, blink: 2.6, horn: 3.2, reverse: 7.5, roof: 6.5 };
+        if (actName === 'blink') blinkK = Math.floor(e / 0.32) % 2 === 0 ? 1 : 0;
+        if (actName === 'horn') { honkK = e > 0.9 && e < 2.6 ? 1 : 0; if (Math.abs(e - 0.95) < dt * 0.6 || Math.abs(e - 1.75) < dt * 0.6) bounce.kick(-14); }
+        if (actName === 'reverse') { const u = Math.min(1, Math.max(0, (e - 1) / 5.5)); ox = -20 * Math.sin(Math.PI * u) ** 1.3; }
+        if (actName === 'roof') roofK = e > 0.8 && e < 4.6 ? 1 : 0;
+        if (e > LEN[actName]) { actT = -1; ox = 0; }
+      }
+      const ra = roof.step(roofK, dt);
+      roofG.setAttribute('transform', `rotate(${f(-112 * ra)} -12 -20)`);
       let want = 0;
       if (!stopped) {
         if (goal !== null) {
@@ -93,12 +134,13 @@ export function createRover(p: SVGGElement, glowLayer: SVGGElement, defs: SVGDef
       v += (want - v) * Math.min(1, dt * (stopped ? 2.2 : 0.8));
       x += v * dt;
       const acc = (v - prevV) / Math.max(dt, 1e-3);
-      roll += (v * dt) / WR;
-      lights += ((stopped ? 1 : 0) - lights) * Math.min(1, dt * 3);
+      roll += (v * dt + (ox - prevOx)) / WR;
+      lights += ((stopped && actName === 'stop' && actT >= 0 ? 1 : stopped && actT < 0 ? 1 : 0) - lights) * Math.min(1, dt * 3);
+      if (blinkK >= 0) lights = blinkK;
 
       const bump = Math.abs(v) > 0.1 ? 0.35 * Math.sin(x * 1.3) + 0.2 * Math.sin(x * 2.9) : 0;
       const b = bounce.step(bump - acc * 0.04, dt);
-      const pitch = clamp(-acc * 0.25, -2, 2);
+      const pitch = clamp(-acc * 0.25, -2, 2) + (actName === 'reverse' && actT >= 0 ? 0.6 * Math.sin(actT * 2) : 0);
       body.setAttribute('transform', `translate(0 ${f(b)}) rotate(${f(pitch)} 0 -8)`);
       const wa = whipP.step(-acc * 0.12, dt);
       const wb: [number, number] = [-28, -20], wtip: [number, number] = [wb[0] + Math.sin(wa) * 18, wb[1] - Math.cos(wa) * 18];
@@ -111,12 +153,14 @@ export function createRover(p: SVGGElement, glowLayer: SVGGElement, defs: SVGDef
       head.setAttribute('fill', lights > 0.05 ? C.lamp : '#fdfdfc');
       head.classList.toggle('pp', lights <= 0.05);
       tail.setAttribute('fill-opacity', f(0.6 + 0.4 * lights));
-      g.setAttribute('transform', `translate(${f(x)} ${gy})`);
+      g.setAttribute('transform', `translate(${f(x + ox)} ${gy})`);
+      honk.setAttribute('d', honkK ? [0, 1, 2].map((i) => { const r = 3 + i * 2.6 + ((t * 9) % 2.6); return `M${f(40 + r * 0.5)} ${f(-17 - r * 0.8)} Q${f(40 + r)} ${f(-15)} ${f(40 + r * 0.5)} ${f(-13 + r * 0.8)}`; }).join(' ') : '');
+      honk.setAttribute('opacity', f(honkK * (0.6 + 0.4 * Math.sin(t * 20))));
       // 砂ぼこり: 走っているあいだ、後輪のうしろから。低重力なので、ゆっくり高く舞って、ゆっくり消える
       if (Math.abs(v) > 1.5 && t - dustLast > 0.45) {
         dustLast = t;
         const d = dust.reduce((a, b) => (a.t0 < b.t0 ? a : b));
-        d.t0 = t; d.x = x + (v > 0 ? -24 : 24); d.vx = -Math.sign(v) * 2;
+        d.t0 = t; d.x = x + ox + (v > 0 ? -24 : 24); d.vx = -Math.sign(v) * 2;
       }
       for (const d of dust) {
         const u = (t - d.t0) / 3.2;
@@ -126,12 +170,13 @@ export function createRover(p: SVGGElement, glowLayer: SVGGElement, defs: SVGDef
         d.n.setAttribute('r', f(0.8 + 2.6 * u));
         d.n.setAttribute('opacity', f(0.7 * (1 - u)));
       }
-      const hx = x + 34.2, hy = gy - 15.6 + b;
+      const hx = x + ox + 34.2, hy = gy - 15.6 + b;
       cone.setAttribute('d', `M${f(hx)} ${f(hy - 1.5)} L${f(hx + 70)} ${f(hy - 6)} L${f(hx + 70)} ${f(hy + 14)} L${f(hx)} ${f(hy + 1.5)} Z`);
       cone.setAttribute('opacity', f(lights * 0.9));
       hGlow.setAttribute('cx', f(hx)); hGlow.setAttribute('cy', f(hy));
       hGlow.setAttribute('opacity', f(lights));
       hPool.setAttribute('cx', f(hx + 40)); hPool.setAttribute('cy', f(gy + 1)); hPool.setAttribute('opacity', f(lights * 0.8));
     },
-  };
+  });
+  return R;
 }
