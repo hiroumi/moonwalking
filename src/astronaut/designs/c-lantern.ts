@@ -24,7 +24,15 @@ export const designC: AstronautDesign = {
     const DROP = rig.restHip - 69.8;
     const gesture = new Gesture(3.0);
     const S = scaffold(parent, '案C ランタン持ちの見張り番');
-    function greet() { gesture.start(); }
+    // アクション（v5）: 跳んで手を振る・ランタンを振る・お辞儀・空を見上げる
+    const DUR: Record<string, number> = { greet: 3.0, swing: 5.2, bow: 3.8, skyward: 5.5 };
+    let action = 'greet';
+    function perform(name: string, hold?: number): boolean {
+      if (!(name in DUR) || gesture.active) return false;
+      action = name; gesture.start(hold ?? DUR[name]);
+      return true;
+    }
+    function greet() { perform('greet'); }
 
     // --- 奥: ボンベ、ホース、遠い側の腕
     shape(S.back).setAttribute('d', 'M21 50 Q21 47.8 24 47.8 Q27 47.8 27 50 L27 68 Q27 70.2 24 70.2 Q21 70.2 21 68Z');
@@ -53,7 +61,7 @@ export const designC: AstronautDesign = {
     keepPen(helmetG, 1.3);
     // ランタンが足もとの地面を淡く照らす（影より手前、脚より奥）
     const pool = el('ellipse', { cx: 52, cy: 120.4, rx: 34, ry: 4.6, fill: glowFill(ctx.defs, `${ctx.uid}-pool`, '#f0c25a', 0.6), 'pointer-events': 'none', style: 'mix-blend-mode: multiply' }, S.g);
-    S.g.insertBefore(pool, S.legs);
+    S.g.insertBefore(pool, S.back.parentNode);
     const lanternG = el('g', {}, S.front);
     const lGlow = glow(lanternG, glowFill(ctx.defs, `${ctx.uid}-gC`), 20);
     lGlow.setAttribute('cy', '9');
@@ -75,10 +83,21 @@ export const designC: AstronautDesign = {
       gait: rig.gait,
       get greeting() { return gesture.active; },
       greet,
-      update({ t, dt, phase, go, activity = 0, task }) {
+      actions: Object.keys(DUR),
+      perform,
+      update({ t, dt, phase, go, activity: act0 = 0, task, gaze = 0 }) {
+        const gt0 = gesture.step(dt);
+        const D = gesture.duration;
+        const is = (n: string) => gesture.active && action === n;
+        // 挨拶（跳躍）だけ従来のタイムライン gt を使う
+        const gt = is('greet') ? gt0 : -1;
+        const swing = is('swing') ? envelope(gt0, 0, 0.7, D - 0.8, D) : 0;
+        const bow = is('bow') ? envelope(gt0, 0.1, 1.2, 2.2, 3.6) : 0;
+        const sky = is('skyward') ? envelope(gt0, 0, 1.0, D - 1.1, D) : 0;
+        const busy = Math.max(swing, bow, sky, gt >= 0 ? 1 : 0);
+        const activity = act0 * (1 - busy);
         // 灯台では、ランタンを高く掲げる
         const high = task === 'beacon' ? activity : 0;
-        const gt = gesture.step(dt);
         const br = breath(t, 2.2);
 
         // 跳躍: しゃがむ → ゆっくり放物線で浮く（低重力）→ 着地で膝が沈む
@@ -96,15 +115,15 @@ export const designC: AstronautDesign = {
         }
         prevGt = gt;
 
-        const p = rig.solve(phase, go, crouch + tuck, lift + tuck);
+        const p = rig.solve(phase, go, crouch + tuck + 1.6 * bow, lift + tuck);
         if (tuck > 0) p.feet.forEach((fo) => { fo.pitch += 5 * tuck; });
         legs.draw(p);
         const sw = rig.swing(p);
         const dx = p.hip[0] - 40, dy = p.bob * 0.7 + br + DROP;
-        S.setUpper(dx, dy, 1.5 * go, [40, 69.8]);
+        S.setUpper(dx, dy, 1.5 * go + 26 * bow - 6 * sky, [40, 69.8]);
         S.setShadow(lift, 13);
 
-        helmetG.setAttribute('transform', `rotate(${f(look.step(t, dt) - 3 * envelope(gt, 0.3, 0.8, 2.2, 2.8) - activity * (4 + 6 * Math.sin(t * 0.8)) * (1 - high) - 10 * high)} 41.6 47) translate(41.6 48) scale(1.3) translate(-41.6 -48)`);
+        helmetG.setAttribute('transform', `rotate(${f(look.step(t, dt) - 3 * envelope(gt, 0.3, 0.8, 2.2, 2.8) - activity * (4 + 6 * Math.sin(t * 0.8)) * (1 - high) - 10 * high + 10 * bow - 24 * sky + 3 * sky * Math.sin(gt0 * 0.9) - gaze)} 41.6 47) translate(41.6 48) scale(1.3) translate(-41.6 -48)`);
 
         // ポンチョ: 上昇中は裾が下に残り、下降中はふわりと持ち上がる
         const h = clamp(hem.step(vy * 0.6 + br * 0.6 + 0.6 * go * Math.sin(4 * Math.PI * phase), dt), -6, 6);
@@ -118,8 +137,10 @@ export const designC: AstronautDesign = {
 
         // 遠い側の手にランタン。振り子で揺れ、灯りがにじむ
         // 見張り: ランタンを胸の高さに掲げて、あたりを見回す
-        const b1 = fU.step(24 + br - 5 * sw * go + 46 * activity + 70 * high, dt);
-        const fa = armFromAngles([35.4, 51], 14, 13, b1, 70 + 26 * activity + 60 * high);
+        // ランタンを振る: 高く掲げて、大きな弧を描くように
+        const arc = 38 * Math.sin((2 * Math.PI * Math.max(0, gt0 - 0.5)) / 1.7);
+        const b1 = fU.step(lerp(24 + br - 5 * sw * go + 46 * activity + 70 * high + 30 * sky, 92 + 1.2 * arc, swing), dt);
+        const fa = armFromAngles([35.4, 51], 14, 13, b1, lerp(70 + 26 * activity + 60 * high + 20 * sky, b1 + 6 + 0.25 * arc, swing));
         farArm.draw(fa);
         const hand: Vec = fa[2];
         // 揺れの原因: 一歩ごとの前後の加減速、立ち止まり・歩き出し、跳躍
@@ -128,14 +149,15 @@ export const designC: AstronautDesign = {
         const la = lantern.step(-accel - vy * 0.05 + Math.sin(t * 0.7) * 0.04, dt);
         lanternG.setAttribute('transform', `translate(${pt(hand)}) rotate(${f(la * 57.3)})`);
         // 灯りはわずかに揺らぐ（炎のように不規則に、振れが大きいと少し強く）
-        lGlow.setAttribute('opacity', f(clamp(0.82 + 0.09 * wobble(t * 2.3, 1.7) + 0.5 * Math.abs(la), 0, 1)));
-        lGlow.setAttribute('r', f(20 + 1.2 * wobble(t * 1.7 + 3)));
+        lGlow.setAttribute('opacity', f(clamp(0.82 + 0.09 * wobble(t * 2.3, 1.7) + 0.5 * Math.abs(la) + 0.25 * swing, 0, 1)));
+        lGlow.setAttribute('r', f(20 + 1.2 * wobble(t * 1.7 + 3) + 8 * swing));
         pool.setAttribute('cx', f(hand[0] - 2 + la * 8)); pool.setAttribute('opacity', f(clamp(0.75 + 0.1 * wobble(t * 2.3, 1.7), 0, 1)));
 
         const up = envelope(gt, 0.25, 0.75, 2.25, 2.95);
         const wave = envelope(gt, 0.7, 0.95, 2.0, 2.3);
-        const a1 = nU.step(lerp(6 + 12 * sw * go, 162, up) + br, dt);
-        const a2 = nF.step(lerp(10 + go * (12 * sw + 8), 180, up) + 20 * wave * Math.sin((gt - 0.7) * 2 * Math.PI * 1.5), dt);
+        // お辞儀: 手前の手を胸に当てる
+        const a1 = nU.step(lerp(6 + 12 * sw * go, 162, up) + br + 14 * bow + 10 * sky, dt);
+        const a2 = nF.step(lerp(10 + go * (12 * sw + 8), 180, up) + 20 * wave * Math.sin((gt - 0.7) * 2 * Math.PI * 1.5) - 90 * bow + 20 * sky, dt);
         nearArm.draw(armFromAngles([46.4, 51], 14, 13, a1, a2));
       },
     };

@@ -14,6 +14,7 @@ export default defineConfig({
         baseV1: resolve(import.meta.dirname, 'archive/v1/base.html'),
         baseV2: resolve(import.meta.dirname, 'archive/v2/base.html'),
         baseV3: resolve(import.meta.dirname, 'archive/v3/base.html'),
+        baseV4: resolve(import.meta.dirname, 'archive/v4/base.html'),
       },
     },
   },

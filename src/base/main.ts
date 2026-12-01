@@ -24,6 +24,7 @@ import { createShips } from '../props/spaceship.ts';
 import { label } from '../props/kit.ts';
 import { createResidents } from './residents.ts';
 import { createDirector } from './director.ts';
+import { exposeDebug, setClock } from '../interaction/actions.ts';
 import { W, H, SHIFT, EARTH, PATROL, ROVER_Y, ROVER_STOP, ROBOT_Y, along } from './layout.ts';
 
 const card = document.querySelector<HTMLElement>('#card')!;
@@ -139,7 +140,10 @@ window.__press = (i) => residents.all[i]?.press();
 // 検証用: 住人・ローバー・宇宙船をのぞけるように
 Object.assign(window, { __residents: residents.all, __rover: rover, __ships: ships, __post: post, __pad: pad, __railway: railway });
 
+exposeDebug();
+
 run((t, dt) => {
+  setClock(t);
   sky.update(t, dt);
   andromeda.update(t);
   railway.update(t, dt);

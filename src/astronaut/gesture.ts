@@ -4,9 +4,10 @@ import { ease, spring, seeded } from '../../lib/motion.ts';
 /** 一度きりのタイムライン。start() で 0 から進み、duration で終わる（-1 = 非アクティブ）。 */
 export class Gesture {
   t = -1;
-  constructor(readonly duration: number) {}
+  constructor(public duration: number) {}
   get active(): boolean { return this.t >= 0; }
-  start(): boolean { if (this.t >= 0) return false; this.t = 0; return true; }
+  /** 始める（d を渡すと、その長さで）。進行中なら何もしない。 */
+  start(d?: number): boolean { if (this.t >= 0) return false; if (d !== undefined) this.duration = d; this.t = 0; return true; }
   step(dt: number): number {
     if (this.t >= 0) { this.t += dt; if (this.t >= this.duration) this.t = -1; }
     return this.t;

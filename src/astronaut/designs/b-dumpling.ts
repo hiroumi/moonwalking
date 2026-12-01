@@ -3,7 +3,7 @@
 // 反応: ヘルメット越しにこくりと会釈し、作業灯を 2 回またたかせ、バイザーの前で小さく手を振る。
 // 歩き方: 短い歩幅でゆっくり。重い胴が腰から遅れてついてきて、一歩ごとに前後へ揺れる。
 import { el, pen, shape, paint, PEN, f, type Vec } from '../../../lib/ink.ts';
-import { spring } from '../../../lib/motion.ts';
+import { spring, ease } from '../../../lib/motion.ts';
 import { C } from '../../theme/palette.ts';
 import { createRig, armFromAngles, armToTarget } from '../rig.ts';
 import { Gesture, envelope, breath, idleLook } from '../gesture.ts';
@@ -22,7 +22,15 @@ export const designB: AstronautDesign = {
     const DROP = rig.restHip - 91.4;
     const gesture = new Gesture(2.9);
     const S = scaffold(parent, '案B おまんじゅう整備士');
-    function greet() { gesture.start(); }
+    // アクション（v5）: 会釈・工具を取り出す・転んで起き上がる・体操・空を見上げる（反応）
+    const DUR: Record<string, number> = { greet: 2.9, tools: 6, tumble: 5.2, exercise: 7.2, skyward: 6 };
+    let action = 'greet';
+    function perform(name: string, hold?: number): boolean {
+      if (!(name in DUR) || gesture.active) return false;
+      action = name; gesture.start(hold ?? DUR[name]);
+      return true;
+    }
+    function greet() { perform('greet'); }
 
     // --- 奥: 遠い側の腕、生命維持パック
     const farArm = armSet(S.back, 7, 3.5);
@@ -49,6 +57,11 @@ export const designB: AstronautDesign = {
     pen(helmetG, PEN * 0.55).setAttribute('d', 'M27.6 49.6 Q41 57.4 54.6 49.6 M26.6 38 Q27.4 30.4 32 27');
     keepPen(helmetG, 1.2);
     const nearArm = armSet(S.front, 7, 3.5);
+    // 工具（スパナ）: 手の中に。ふだんは見えない
+    const wrench = el('g', { opacity: 0 }, S.front);
+    shape(wrench, PEN * 0.8).setAttribute('d', 'M-1 -1 L9 -1.3 L9 1.3 L-1 1 Z');
+    shape(wrench, PEN * 0.8).setAttribute('d', 'M9 -1.6 Q9.4 -4.2 12.2 -4 L11.4 -2 L12.4 -0.6 L14.2 -1 Q14.6 2.6 11 2.6 Q9.6 2.4 9 1.6 Z');
+    paint(wrench, C.rust, PEN * 0.6).setAttribute('d', 'M0 -1.1 L4 -1.2 L4 1.2 L0 1.1 Z');
 
     const hx = spring(22, 6.5), hy = spring(22, 6.5), fU = spring(24, 6, -22);
     const look = idleLook(8);
@@ -63,27 +76,56 @@ export const designB: AstronautDesign = {
       gait: rig.gait,
       get greeting() { return gesture.active; },
       greet,
-      update({ t, dt, phase, go, activity = 0, task }) {
+      actions: Object.keys(DUR),
+      perform,
+      update({ t, dt, phase, go, activity = 0, task, gaze = 0 }) {
         const gt = gesture.step(dt);
-        const raise = envelope(gt, 0, 0.55, 2.2, 2.9);
-        const nod = envelope(gt, 0.55, 0.95, 1.4, 1.95);
+        const D = gesture.duration;
+        const is = (n: string) => gesture.active && action === n;
+        const raise = is('greet') ? envelope(gt, 0, 0.55, 2.2, 2.9) : 0;
+        const nod = is('greet') ? envelope(gt, 0.55, 0.95, 1.4, 1.95) : 0;
+        const sky = is('skyward') ? envelope(gt, 0, 0.9, D - 1, D) : 0;
+        const tool = is('tools') ? envelope(gt, 0, 0.3, D - 0.3, D) : 0;
+        // 転ぶ: つまずいて → 低重力でゆっくり前へ倒れ → 小さく弾んで → 起き上がり → ぽんぽんと砂を払う
+        let fall = 0, flail = 0, pat = 0;
+        if (is('tumble')) {
+          if (gt < 0.6) flail = Math.sin((Math.PI * gt) / 0.6);
+          else if (gt < 1.7) { fall = Math.pow((gt - 0.6) / 1.1, 2.2); flail = 1 - fall; }
+          else if (gt < 2.0) fall = 1 - 0.07 * Math.sin((Math.PI * (gt - 1.7)) / 0.3);
+          else if (gt < 2.6) fall = 1;
+          else if (gt < 3.8) fall = 1 - ease((gt - 2.6) / 1.2);
+          pat = envelope(gt, 3.9, 4.1, 4.9, 5.2);
+        }
+        // 体操（腕が短いので、腕を前後に大きく開いて低重力でぴょん → 左右に体を倒す → 屈伸）を 2 回
+        let ex = 0, exUp = 0, exSide = 0, exSquat = 0;
+        if (is('exercise')) {
+          ex = envelope(gt, 0, 0.4, D - 0.4, D);
+          const c = ((gt - 0.2) % 3.4 + 3.4) % 3.4;
+          exUp = Math.max(0, Math.sin((Math.PI * c) / 1.2)) * (c < 1.2 ? 1 : 0);
+          exSide = c > 1.2 && c < 2.4 ? Math.sin((2 * Math.PI * (c - 1.2)) / 1.2) : 0;
+          exSquat = envelope(c, 2.4, 2.75, 2.85, 3.3);
+        }
         const br = breath(t, 1);
 
         // 低重力の会釈: 膝も少し沈む
         // 一歩ごとに少し沈む（重さ）
         const sink = 0.9 * go * (0.5 - 0.5 * Math.cos(4 * Math.PI * phase));
-        const p = rig.solve(phase, go, 1.3 * nod + sink, 0);
+        const p = rig.solve(phase, go, 1.3 * nod + sink + 4.2 * exSquat * ex + 1.4 * pat, 7 * exUp * ex);
+        if (exUp * ex > 0.05) p.feet.forEach((fo) => { fo.pitch += 10 * exUp * ex; });
         legs.draw(p);
         const sw = rig.swing(p);
         const dy = body.step(p.bob, dt);
-        const act = activity;
-        // 見上げる仕事（アンテナの点検）では、上体を少し反らして上を指す
-        const up = task === 'lookup' ? act : 0;
-        const lean = rock.step(2.4 * go + 2.2 * sw * go + 7 * (act - up) - 4 * up, dt);
+        const busy = Math.max(sky, tool, ex, fall, flail, raise);
+        const act = activity * (1 - busy);
+        // 見上げる仕事（アンテナの点検）では、上体を少し反らして上を指す。空を見上げる反応も同じ姿勢
+        const up = Math.max(task === 'lookup' ? act : 0, sky);
+        const lean = rock.step(2.4 * go + 2.2 * sw * go + 7 * (act - (task === 'lookup' ? act : 0)) - 4 * up - 6 * sky - 7 * flail + 16 * exSide * ex + 6 * exSquat * ex + 6 * tool * envelope(gt, 3.2, 3.6, 5, 5.5), dt);
         S.setUpper(p.hip[0] - 40, dy + br + DROP, lean + 3.5 * nod, [40, 91.4]);
-        S.setShadow(0, 17);
+        S.setShadow(7 * exUp * ex, 17);
+        // 全身を前のつま先まわりに倒す
+        S.setWhole(74 * fall, [52, 120]);
 
-        helmetG.setAttribute('transform', `rotate(${f(look.step(t, dt) + 9 * nod + 7 * (act - up) - 16 * up - (dy - p.bob) * 1.2)} 41 55) translate(41 55) scale(1.2) translate(-41 -55)`);
+        helmetG.setAttribute('transform', `rotate(${f(look.step(t, dt) + 9 * nod + 7 * (act - (task === 'lookup' ? act : 0)) - 16 * up - 8 * sky - (dy - p.bob) * 1.2 - 8 * exUp * ex + 10 * pat - gaze)} 41 55) translate(41 55) scale(1.2) translate(-41 -55)`);
 
         // 作業灯: ふだんはほのかに、反応中は 2 回またたく
         const blink = gt > 0.9 && gt < 1.9 ? 0.5 + 0.5 * Math.cos((2 * Math.PI * (gt - 0.9)) / 0.5) : 1;
@@ -95,10 +137,29 @@ export const designB: AstronautDesign = {
         // 点検: 手前の手を前に出して、こつこつと小刻みに作業する
         const work: Vec = up > 0 ? [58 + 1.2 * Math.sin(t * 1.7), 47 + 0.8 * Math.sin(t * 2.3)] : [60 + 1.2 * Math.sin(t * 7), 72 + 1.4 * Math.sin(t * 3.1)];
         const restW: Vec = lerpV([rest[0] + 2.2 * sw * go, rest[1] - 0.8 * go], work, act);
-        const target = lerpV(restW, [60 + 1.8 * wave * Math.sin((gt - 0.5) * 2 * Math.PI * 2.2), 50.6], raise);
-        nearArm.draw(armToTarget(sh, 9, 9, [hx.step(target[0], dt), hy.step(target[1] + br, dt)]));
-        const b1 = fU.step(-22 - br * 2 - 14 * sw * go, dt);
-        farArm.draw(armFromAngles([31, 64], 9, 9, b1, b1 + 6));
+        let target = lerpV(restW, [60 + 1.8 * wave * Math.sin((gt - 0.5) * 2 * Math.PI * 2.2), 50.6], raise);
+        // 工具: 背中のパックへ手を回す → スパナを取り出して掲げ、くるりと回す → こつこつ叩く → しまう
+        let wAng = 0, wShow = 0;
+        if (tool > 0) {
+          const back: Vec = [30, 74], show: Vec = [60, 54], work: Vec = [61 + 0.8 * Math.sin(t * 13), 71 + 1.6 * Math.abs(Math.sin(t * 6.5))];
+          const k1 = envelope(gt, 0.1, 0.8, 1.1, 1.6), k2 = envelope(gt, 1.3, 1.8, 3.0, 3.4), k3 = envelope(gt, 3.2, 3.6, 4.9, 5.3), k4 = envelope(gt, 5.0, 5.4, 5.6, 6);
+          let tg = lerpV(target, back, k1); tg = lerpV(tg, show, k2); tg = lerpV(tg, work, k3); tg = lerpV(tg, back, k4);
+          target = tg;
+          wShow = gt > 1.55 && gt < 5.2 ? 1 : 0;
+          wAng = -60 + (gt > 1.9 && gt < 2.9 ? (gt - 1.9) * 360 : 0) + 50 * k3;
+        }
+        // 体操: 両手を高く / 転ぶ: 手をばたばた
+        if (ex > 0) target = lerpV(target, [66 - 2 * exSide, 54 + 14 * exSquat + 10 * Math.abs(exSide)], ex * Math.max(exUp, Math.abs(exSide), exSquat));
+        if (sky > 0) target = lerpV(target, [58, 47], sky);
+        if (flail > 0) target = lerpV(target, [58 + 3 * Math.sin(t * 17), 52 + 3 * Math.cos(t * 13)], flail);
+        if (fall > 0.5) target = lerpV(target, [60, 66], (fall - 0.5) * 2);
+        if (pat > 0) target = lerpV(target, [52, 82 + 2 * Math.sin(t * 16)], pat);
+        const hand: Vec = [hx.step(target[0], dt), hy.step(target[1] + br, dt)];
+        nearArm.draw(armToTarget(sh, 9, 9, hand));
+        wrench.setAttribute('opacity', String(wShow));
+        if (wShow) wrench.setAttribute('transform', `translate(${f(hand[0])} ${f(hand[1])}) rotate(${f(wAng)}) scale(1.35)`);
+        const b1 = fU.step(-22 - br * 2 - 14 * sw * go - 95 * exUp * ex + 60 * flail + 70 * exSquat * ex, dt);
+        farArm.draw(armFromAngles([31, 64], 9, 9, b1, b1 + 6 + 20 * flail * Math.sin(t * 15)));
       },
     };
   },

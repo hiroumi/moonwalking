@@ -14,6 +14,8 @@ export interface FrameInput {
   /** その場での仕事の種類（Stop.task）と、始まってからの秒数。 */
   task?: string;
   taskT?: number;
+  /** 首を上へ向ける角度（度、上が正）。カーソルのほうを見るときに使う。 */
+  gaze?: number;
 }
 
 export interface FigureContext {
@@ -27,11 +29,15 @@ export interface Astronaut {
   g: SVGGElement;
   /** この案の歩き方。移動は gait.speed × 縮尺 × go で行うと接地足が滑らない。 */
   gait: Gait;
-  /** 挨拶の最中か。 */
+  /** 挨拶（またはほかのアクション）の最中か。 */
   readonly greeting: boolean;
   update(f: FrameInput): void;
   /** 挨拶を始める（立ち止まった状態で呼ぶ）。挨拶中は無視される。 */
   greet(): void;
+  /** この案ができるアクション（'greet' を含む）。 */
+  readonly actions: readonly string[];
+  /** アクションを始める（立ち止まった状態で呼ぶ）。hold は 'skyward' など長さを変えられるものの秒数。 */
+  perform(name: string, hold?: number): boolean;
 }
 
 export interface AstronautDesign {

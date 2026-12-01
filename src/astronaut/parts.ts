@@ -24,6 +24,8 @@ export interface Scaffold {
   setUpper(dx: number, dy: number, lean: number, pivot: Pt): void;
   /** 跳ぶと影が小さく薄くなる。 */
   setShadow(lift: number, rx: number): void;
+  /** 全身（上半身と脚）を pivot まわりに回す（転ぶとき）。 */
+  setWhole(deg: number, pivot: Pt): void;
 }
 
 export function scaffold(parent: SVGGElement, label: string): Scaffold {
@@ -31,13 +33,17 @@ export function scaffold(parent: SVGGElement, label: string): Scaffold {
   // 足もとの影: 光は左上から。右へ少しずれた淡い影と、足もとの濃い接地影
   const shadow = el('ellipse', { cx: 44, cy: 120.6, rx: 15, ry: 2, fill: C.shadow, opacity: 0.55 }, g);
   const contact = el('ellipse', { cx: 41, cy: 120.3, rx: 9, ry: 1.1, fill: C.shadow }, g);
-  const back = el('g', {}, g), legs = el('g', {}, g), front = el('g', {}, g);
+  const whole = el('g', {}, g);
+  const back = el('g', {}, whole), legs = el('g', {}, whole), front = el('g', {}, whole);
   el('rect', { x: 10, y: 6, width: 62, height: 118, fill: 'transparent', 'pointer-events': 'all' }, g);
   return {
     g, back, legs, front,
     setUpper(dx, dy, lean, pivot) {
       const tr = `translate(${f(dx)} ${f(dy)}) rotate(${f(lean)} ${f(pivot[0])} ${f(pivot[1])})`;
       back.setAttribute('transform', tr); front.setAttribute('transform', tr);
+    },
+    setWhole(deg, pivot) {
+      whole.setAttribute('transform', Math.abs(deg) < 0.01 ? '' : `rotate(${f(deg)} ${f(pivot[0])} ${f(pivot[1])})`);
     },
     setShadow(lift, rx) {
       const k = Math.max(0.45, 1 - lift / 22);

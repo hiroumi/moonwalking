@@ -5,7 +5,8 @@
 import { seeded } from '../../lib/motion.ts';
 import { designA, designB, designC } from '../astronaut/designs/index.ts';
 import { Routine, type Stop } from '../actors/routine.ts';
-import { PATROL, EXPLORE, MECH_Y, MECH_SCALE, along } from './layout.ts';
+import { PATROL, EXPLORE, MECH_Y, MECH_SCALE, EARTH, along } from './layout.ts';
+import { Picker, register } from '../interaction/actions.ts';
 import type { Rover } from '../props/rover.ts';
 import type { Lighthouse } from '../props/lighthouse.ts';
 
@@ -20,8 +21,14 @@ export function createResidents(layer: SVGGElement, defs: SVGDefsElement, h: Res
   // 発射場（右）の整備塔と重ならないよう、灯台のそばの岩石群だけをめぐる
   const rocks = [548, 576, 612, 640];
   let lastRock = 612;
+  // クリックで選ばれるアクション（v5）。'skyward' は探検家・整備士では周りの出来事への反応にだけ使う
+  const pickA = new Picker(['greet', 'salute', 'jump', 'telescope', 'point']);
+  const pickB = new Picker(['greet', 'tools', 'tumble', 'exercise']);
+  const pickC = new Picker(['greet', 'swing', 'bow', 'skyward']);
   const explorer = new Routine(designA.create(gA, { defs, uid: 'base-a' }), {
     x: 600, dir: 1, stopTime: 0.7, startTime: 0.8,
+    pick: () => pickA.pick(),
+    faceFor: (a) => (a === 'point' ? EARTH.x : null),
     ground: (x) => along(EXPLORE, x),
     next: () => {
       let x = lastRock;
@@ -35,6 +42,7 @@ export function createResidents(layer: SVGGElement, defs: SVGDefsElement, h: Res
   let turn = 0;
   const mechanic = new Routine(designB.create(gB, { defs, uid: 'base-b' }), {
     x: 188, y: MECH_Y, scale: MECH_SCALE, dir: -1, stopTime: 1.1, startTime: 1.4,
+    pick: () => pickB.pick(),
     next: (r) => {
       // ローバーが停まっていれば、まずボンネット（前側）を点検しにいく
       if (h.rover.parked && Math.abs(h.rover.x + 44 - r.x) > 8 && turn % 2 === 0) { turn++; return { x: h.rover.x + 44, face: -1, stay: rnd(8, 12), task: 'inspect' }; }
@@ -54,9 +62,16 @@ export function createResidents(layer: SVGGElement, defs: SVGDefsElement, h: Res
   let leg = 0;
   const watcher = new Routine(designC.create(gC, { defs, uid: 'base-c' }), {
     x: 240, dir: 1, stopTime: 0.8, startTime: 1.0,
+    pick: () => pickC.pick(),
     ground: (x) => along(PATROL, x),
     next: () => loop[leg++ % loop.length](),
   });
 
+  // デバッグ用に登録（__act('explorer', 'salute') など）
+  const names = ['explorer', 'mechanic', 'watcher'];
+  [explorer, mechanic, watcher].forEach((r, i) => register(names[i], {
+    actions: r.astro.actions,
+    perform: (a) => r.react(a, r.o.faceFor?.(a) ?? null),
+  }));
   return { all: [explorer, mechanic, watcher], groups: [gA, gB, gC] };
 }
