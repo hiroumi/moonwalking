@@ -264,7 +264,7 @@ const specials: Array<() => boolean> = [
 ];
 const special = (i: number) => { const ok = specials[i % specials.length](); if (ok) { lastSpecial = sceneT; touch(); } return ok; };
 declare global { interface Window { __special?: (i: number) => boolean } }
-window.__special = (i) => special(i);
+if (new URLSearchParams(location.search).has('debug')) window.__special = (i) => special(i);
 
 // --- v5: 周りの連動
 // ローバーが停まると、整備士が近づいて点検する
@@ -294,7 +294,8 @@ window.__press = (i) => residents.all[i]?.press();
 // 検証用: 住人・ローバー・宇宙船をのぞけるように
 Object.assign(window, { __residents: residents.all, __rover: rover, __ships: ships, __post: post, __pad: pad, __railway: railway });
 
-exposeDebug();
+const DEBUG = new URLSearchParams(location.search).has('debug');
+if (DEBUG) exposeDebug();
 
 run((t, dt) => {
   setClock(t);
