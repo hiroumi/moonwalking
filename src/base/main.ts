@@ -22,10 +22,14 @@ import { createLighthouse } from '../props/lighthouse.ts';
 import { createObservatory } from '../props/observatory.ts';
 import { createShips } from '../props/spaceship.ts';
 import { label } from '../props/kit.ts';
+import { onTap } from '../interaction/pointer.ts';
 import { createResidents } from './residents.ts';
 import { createDirector } from './director.ts';
 import { exposeDebug, setClock, Picker, register, tapActor, type Actor } from '../interaction/actions.ts';
 import { createMailbot } from '../props/mailbot.ts';
+import { createCat, createUfo, createCritter } from '../props/hidden.ts';
+import { createSand } from '../stage/sand.ts';
+import { horizonAt } from '../stage/landscape.ts';
 import { W, H, SHIFT, EARTH, PATROL, ROVER_Y, ROVER_STOP, ROBOT_Y, along } from './layout.ts';
 
 const card = document.querySelector<HTMLElement>('#card')!;
@@ -55,12 +59,13 @@ const baseL = el('g', {}, scene);    // 郵便局・家・工房・街灯
 const actorsL = el('g', {}, scene);  // 住人・ローバー・ロボット・標識（足元の y で毎フレーム並べ替え）
 const frontL = el('g', {}, scene);   // 手前の岩
 const airL = el('g', {}, scene);     // 空を渡る封筒
+const landL = el('g', {}, svg);      // 月面に降りてくる銀河鉄道（v5 の隠しイベント）
 const glowL = el('g', { style: 'mix-blend-mode: screen; pointer-events: none', transform: `translate(0 ${SHIFT})` }, svg);
 const skyGlowL = el('g', { style: 'mix-blend-mode: screen; pointer-events: none' }, svg);
 const hintL = el('g', { 'pointer-events': 'none' }, svg);
 
 // --- 空と風景
-const sky = createSky(skyL, defs, { width: W, height: H, horizon: 205 + SHIFT, uid: 'base', earth: EARTH });
+const sky = createSky(skyL, defs, { width: W, height: H, horizon: 205 + SHIFT, uid: 'base', earth: EARTH }, svg);
 // 空の奥: アンドロメダ銀河（常に、ごく淡く）と、まれに通る銀河鉄道
 const andromeda = createAndromeda(skyL, defs, 205, 100, 52, -24);
 const railway = createRailway(skyL, skyGlowL, glowUrl, W, filter);
@@ -123,7 +128,9 @@ const sortActors = () => {
   if (key !== order) { order = key; for (const x of s) actorsL.appendChild(x.g); }
 };
 
-// --- 手前
+// --- 手前（岩の陰の生き物は、岩より先に描く）
+const critterL = el('g', {}, frontL);
+const critter = createCritter(critterL, [[724, 357], [752, 367]]);
 rock(frontL, 36, 376, 30, 10, 1);
 rock(frontL, 62, 382, 12, 5, 9);
 rock(frontL, 84, 384, 13, 5, 2);
@@ -132,6 +139,7 @@ rock(frontL, 752, 371, 12, 5, 8);
 rock(frontL, 764, 377, 10, 4, 6);
 rock(frontL, 604, 362, 8, 3, 7);
 rock(frontL, 250, 392, 9, 3, 10);
+const rockHit = el('path', { d: 'M708 368 Q712 352 728 353 Q744 354 760 362 L770 378 L708 378 Z', fill: 'transparent' }, frontL);
 
 // シーンの時間で動くタイマー（?debug でも __step に合わせて進む）
 const timers: Array<{ at: number; fn: () => void }> = [];
@@ -139,14 +147,16 @@ let sceneT = 0;
 const setTimeout0 = (fn: () => void, sec: number) => { timers.push({ at: sceneT + sec, fn }); };
 
 // --- v5: クリックで起こるアクション（建物）
-const act = (name: string, a: Actor, picker: Picker, tapHook: (fn: () => void) => void) => {
+const act = (name: string, a: Actor, picker: Picker, tapHook: (fn: () => void) => void, can?: (n: string) => boolean): Actor => {
   register(name, a);
-  tapHook(() => tapActor(a, picker));
+  tapHook(() => tapActor(a, picker, can));
+  return a;
 };
 act('post', { actions: ['receive', 'mailbot'], perform: (n) => (n === 'receive' ? post.receive() : n === 'mailbot' ? mailbot.start() : false) },
   new Picker(['receive', 'mailbot']), (fn) => { post.onTap = fn; });
-act('house', { actions: ['wave', 'visit', 'silhouette'], perform: (n) => (n === 'wave' ? house.wave() : n === 'visit' ? house.visit() : n === 'silhouette' ? (house.silhouette(), true) : false) },
-  new Picker(['wave', 'visit', 'silhouette']), (fn) => { house.onTap = fn; });
+const houseA: Actor = { actions: ['wave', 'visit', 'silhouette'], hidden: ['cat'], perform: (n) => (n === 'wave' ? house.wave() : n === 'visit' ? house.visit() : n === 'silhouette' ? (house.silhouette(), true) : n === 'cat' ? startCat() : false) };
+const pickHouse = new Picker(['wave', 'visit', 'silhouette'], ['cat']);
+register('house', houseA);
 act('workshop', { actions: ['steam', 'shutter', 'machine'], perform: (n) => workshop.perform(n) },
   new Picker(['steam', 'shutter', 'machine']), (fn) => { workshop.onTap = fn; });
 act('observatory', { actions: ['observe', 'spin', 'track'], perform: (n) => observatory.perform(n) },
@@ -159,6 +169,56 @@ act('rover', { actions: ['stop', 'blink', 'horn', 'reverse', 'roof'], perform: (
   new Picker(['stop', 'blink', 'horn', 'reverse', 'roof']), (fn) => { rover.onTap = fn; });
 act('robot', { actions: ['hop', 'spin', 'dance', 'antenna'], perform: (n) => robot.perform(n) },
   new Picker(['hop', 'spin', 'dance', 'antenna']), (fn) => { robot.onTap = fn; });
+
+// --- v5: 空・地球・銀河鉄道・月面
+const sand = createSand(groundL, svg, SHIFT, (x) => horizonAt(x, W), W, H);
+const cat = createCat(mk(), house.porch, 196, (o) => (o ? house.door.open() : house.door.close()));
+sortables.push({ g: actorsL.lastChild as SVGGElement, y: () => cat.y });
+const ufo = createUfo(airL, glowL, glowUrl, 566, 336);
+const CRATER: [number, number, number, number] = [566, 338, 30, 9];
+const quiet = () => !railway.busy && !pad.busy;
+const pickSky = new Picker(['shoot'], ['train']);
+const landTrain = () => railway.land(landL);
+const skyA = act('sky', { actions: ['shoot'], hidden: ['train'], perform: (n) => (n === 'shoot' ? (sky.shoot(), true) : n === 'train' ? landTrain() : false) },
+  pickSky, (fn) => { sky.onTap = fn; }, (n) => n !== 'train' || quiet());
+void skyA;
+act('earth', { actions: ['satellite', 'lights'], perform: (n) => sky.earthAct(n) }, new Picker(['satellite', 'lights']), (fn) => { sky.onEarthTap = fn; });
+act('railway', {
+  actions: ['whistle', 'smoke', 'windows'], hidden: ['land'],
+  perform: (n) => (n === 'land' ? landTrain() : (railway.visible || railway.run(), railway.perform(n))),
+}, new Picker(['whistle', 'smoke', 'windows'], ['land']), (fn) => { railway.onTap = fn; }, (n) => n !== 'land' || !pad.busy);
+// 隠しイベントの登場者
+const groundA: Actor = { actions: ['dust'], hidden: ['flower'], perform: (n) => (n === 'dust' ? (sand.dust(lastTap), true) : n === 'flower' ? sand.flower(lastTap) : false) };
+const craterA: Actor = { actions: ['dust'], hidden: ['ufo'], perform: (n) => (n === 'dust' ? (sand.dust([CRATER[0], CRATER[1]], true), true) : n === 'ufo' ? startUfo() : false) };
+const rockA: Actor = { actions: ['dust'], hidden: ['critter'], perform: (n) => (n === 'dust' ? (sand.dust([738, 368]), true) : n === 'critter' ? critter.start() : false) };
+register('ground', groundA); register('crater', craterA); register('rock', rockA);
+const pickGround = new Picker(['dust'], ['flower']), pickCrater = new Picker(['dust'], ['ufo']), pickRock = new Picker(['dust'], ['critter']);
+let lastTap: [number, number] = [330, 300];
+sand.onTap = (p) => {
+  lastTap = p;
+  const inCrater = Math.abs(p[0] - CRATER[0]) < CRATER[2] && Math.abs(p[1] - CRATER[1]) < CRATER[3];
+  if (inCrater) tapActor(craterA, pickCrater, (n) => n !== 'ufo' || !ufo.busy);
+  else tapActor(groundA, pickGround);
+};
+onTap(rockHit, () => tapActor(rockA, pickRock, (n) => n !== 'critter' || !critter.busy), '岩');
+const startUfo = (): boolean => {
+  if (!ufo.start()) return false;
+  sand.dust([CRATER[0], CRATER[1]], true);
+  // ロボットが追いかけ、探検家と見張り番は見上げる
+  setTimeout0(() => robot.chase(() => ufo.x), 2.6);
+  setTimeout0(() => { residents.all[0].react('skyward', CRATER[0] - 60, 7); residents.all[2].react('skyward', CRATER[0] - 60, 7); }, 2.2);
+  return true;
+};
+// 家の隠しイベント: 宇宙服の猫の散歩。近くにいる住人が手を振る
+house.onTap = () => tapActor(houseA, pickHouse, (n) => n !== 'cat' || (!cat.busy && !mailbot.busy));
+const startCat = (): boolean => {
+  if (!cat.start()) return false;
+  setTimeout0(() => { const m = residents.all.reduce((a, b) => (Math.abs(a.x - 196) < Math.abs(b.x - 196) ? a : b)); m.react('greet', cat.x); }, 6.5);
+  return true;
+};
+// 銀河鉄道が降りてきたら、住人たちがそちらを向いて手を振り、発車すると見送る
+railway.onStop = (x) => residents.all.forEach((r, i) => setTimeout0(() => r.react('greet', x), 0.6 + i * 0.8));
+railway.onDepart = () => residents.all.forEach((r, i) => setTimeout0(() => r.react('skyward', 760, 6), 1.5 + i * 0.5));
 
 // --- v5: 周りの連動
 // ローバーが停まると、整備士が近づいて点検する
@@ -211,6 +271,10 @@ run((t, dt) => {
   robot.update(t, dt);
   rover.update(t, dt);
   mailbot.update(t, dt);
+  cat.update(t, dt);
+  ufo.update(t, dt);
+  critter.update(t, dt);
+  sand.update(t, dt);
   for (const r of residents.all) r.step(t, dt);
   sortActors();
 });
