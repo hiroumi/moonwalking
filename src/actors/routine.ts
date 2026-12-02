@@ -170,7 +170,7 @@ export class Routine {
     const P = this.lookP;
     const headY = at.y - 78 * at.scale;
     const isNear = !!P && Math.abs(P[0] - this.x) < 110 * at.scale && P[1] > headY - 70 * at.scale && P[1] < at.y + 30 * at.scale;
-    this.near = isNear ? Math.min(1.5, this.near + dt) : Math.max(-1.6, Math.min(0, this.near) - dt);
+    this.near = isNear ? Math.min(1.5, Math.max(0, this.near) + dt) : Math.max(-1.6, Math.min(0, this.near) - dt);
     if (isNear && P) {
       gazeT = clamp((Math.atan2(headY - P[1], Math.abs(P[0] - this.x) + 20 * at.scale) * 180) / Math.PI, -14, 26);
       const still = this.greet === 'none' && this.mode === 'stay' && this.g < 0.05;

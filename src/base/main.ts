@@ -25,7 +25,8 @@ import { label } from '../props/kit.ts';
 import { onTap } from '../interaction/pointer.ts';
 import { createResidents } from './residents.ts';
 import { createDirector } from './director.ts';
-import { exposeDebug, setClock, Picker, register, tapActor, type Actor } from '../interaction/actions.ts';
+import { exposeDebug, setClock, Picker, register, tapActor, touch, idleFor, type Actor } from '../interaction/actions.ts';
+import { svgPoint } from '../interaction/pointer.ts';
 import { createMailbot } from '../props/mailbot.ts';
 import { createCat, createUfo, createCritter } from '../props/hidden.ts';
 import { createSand } from '../stage/sand.ts';
@@ -220,6 +221,51 @@ const startCat = (): boolean => {
 railway.onStop = (x) => residents.all.forEach((r, i) => setTimeout0(() => r.react('greet', x), 0.6 + i * 0.8));
 railway.onDepart = () => residents.all.forEach((r, i) => setTimeout0(() => r.react('skyward', 760, 6), 1.5 + i * 0.5));
 
+// --- v5: カーソルが近くにあると、住人がそちらを向く（マウスのとき）
+svg.addEventListener('pointermove', (e) => {
+  touch();
+  if (e.pointerType !== 'mouse') return;
+  const p = svgPoint(svg, e);
+  for (const r of residents.all) r.attend([p[0], p[1] - SHIFT]);
+});
+svg.addEventListener('pointerleave', () => { for (const r of residents.all) r.attend(null); });
+svg.addEventListener('pointerdown', () => touch());
+
+// --- v5: しばらく何も操作しないと、ふだんとは違う出来事が起こる
+const windowsAll = [...post.windows, ...house.windows, ...workshop.windows, ...observatory.windows];
+let specialN = 0, lastSpecial = -999, specialUntil = -1;
+const IDLE = 75, SPECIAL_GAP = 140;
+const specials: Array<() => boolean> = [
+  // 流星群: 3 人とも立ち止まって、空を見上げる
+  () => {
+    sky.shower(24);
+    residents.all.forEach((r, i) => setTimeout0(() => r.react('skyward', 420 + i * 60, 16), 1.5 + i * 0.9));
+    specialUntil = sceneT + 26;
+    return true;
+  },
+  // 灯りの合図: 基地の窓が一つずつ消え、灯台が地球へ信号を送ると、地球の夜の側の街の灯りがこたえる。そしてまた窓が灯る
+  () => {
+    const lit = windowsAll.filter((w) => w.on);
+    lit.forEach((w, i) => setTimeout0(() => { if (w.on) w.toggle(); }, 0.6 + i * 0.5));
+    const t1 = 1 + lit.length * 0.5;
+    setTimeout0(() => lighthouse.perform('morse'), t1);
+    setTimeout0(() => { sky.earthAct('lights'); sky.earthAct('satellite'); }, t1 + 6.5);
+    lit.forEach((w, i) => setTimeout0(() => { if (!w.on) w.toggle(); }, t1 + 14 + i * 0.4));
+    setTimeout0(() => residents.all[2].react('skyward', EARTH.x, 8), t1 + 6);
+    specialUntil = sceneT + t1 + 16 + lit.length * 0.4;
+    return true;
+  },
+  // 珍しいお客さん（隠しイベントのどれか）
+  () => {
+    const order = [() => startCat(), () => critter.start(), () => startUfo(), () => (quiet() ? landTrain() : false)];
+    for (let k = 0; k < order.length; k++) if (order[(specialN + k) % order.length]()) { specialUntil = sceneT + 30; return true; }
+    return false;
+  },
+];
+const special = (i: number) => { const ok = specials[i % specials.length](); if (ok) { lastSpecial = sceneT; touch(); } return ok; };
+declare global { interface Window { __special?: (i: number) => boolean } }
+window.__special = (i) => special(i);
+
 // --- v5: 周りの連動
 // ローバーが停まると、整備士が近づいて点検する
 rover.onHalt = () => {
@@ -239,7 +285,7 @@ const director = createDirector({
 });
 
 // ひとことの案内（空の上の端に、星のように淡く）
-const hint = label(hintL, 16, 20, '人や乗りもの、窓やアンテナ、灯台や星空にふれてみてください', 7, 'start');
+const hint = label(hintL, 16, 20, '人や乗りもの、建物や地球にふれたり、星空や月面をなぞったりしてみてください', 7, 'start');
 hint.setAttribute('fill', C.star);
 hint.setAttribute('opacity', '0.4');
 
@@ -277,4 +323,9 @@ run((t, dt) => {
   sand.update(t, dt);
   for (const r of residents.all) r.step(t, dt);
   sortActors();
+  // しばらく操作がなく、空の出来事も起きていなければ、特別な出来事を
+  if (idleFor() > IDLE && t - lastSpecial > SPECIAL_GAP && t > specialUntil && quiet() && !ufo.busy) {
+    if (special(specialN)) specialN++;
+    else lastSpecial = t - SPECIAL_GAP + 20;
+  }
 });

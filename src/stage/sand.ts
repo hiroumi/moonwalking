@@ -72,7 +72,7 @@ export function createSand(layer: SVGGElement, svg: SVGSVGElement, shift: number
         const tr = list[i];
         if (!tr.done) continue;
         const k = clamp(1 - (t - tr.t0 - 6) / 8, 0, 1);
-        tr.a.setAttribute('opacity', f(0.75 * k)); tr.b.setAttribute('opacity', f(0.4 * k));
+        tr.a.setAttribute('opacity', f(0.75 * k)); tr.b.setAttribute('opacity', f(0.5 * k));
         if (k <= 0) { tr.a.remove(); tr.b.remove(); list.splice(i, 1); }
       }
       for (const q of puffs) {
@@ -115,8 +115,8 @@ export function createSand(layer: SVGGElement, svg: SVGSVGElement, shift: number
   onDrag(hit, svg, {
     start(p) {
       const q = toScene(p);
-      const a = el('path', { fill: 'none', stroke: C.shadow, 'stroke-width': 2.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0.75 }, traces);
-      const b = el('path', { fill: 'none', stroke: 'currentColor', 'stroke-width': 0.35, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0.4 }, traces);
+      const a = el('path', { fill: 'none', stroke: '#b8b3a6', 'stroke-width': 2.4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0.75 }, traces);
+      const b = el('path', { fill: 'none', stroke: 'currentColor', 'stroke-width': 0.4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0.5 }, traces);
       cur = { a, b, pts: [q], t0: now, done: false };
       list.push(cur);
       while (list.length > 10) { const o = list.shift()!; o.a.remove(); o.b.remove(); }
